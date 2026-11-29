@@ -93,6 +93,15 @@ func isSysboxSetUp(_ context.Context, _ Options) bool {
 }
 
 func installSysbox(ctx context.Context, opts Options) (string, error) {
+	res, err := defaultDistro(opts).InstallSysbox(ctx, opts)
+	if err != nil {
+		return "", rerrors.Wrap(err)
+	}
+
+	return res, nil
+}
+
+func installSysboxUbuntu(ctx context.Context, opts Options) (string, error) {
 	arch, err := checkSysboxPreflight(ctx, opts)
 	if err != nil {
 		return "", rerrors.Wrap(err)

@@ -15,16 +15,17 @@ import (
 
 const (
 	osReleasePath = "/etc/os-release"
-	ubuntuId      = "ubuntu"
 )
 
 // Setup prepares the machine it runs on: deploy user, pubkey ssh, base
-// packages, Docker and the user's authorized ssh keys. Ubuntu only, root only.
+// packages, Docker and the user's authorized ssh keys. Ubuntu and Alpine only, root only.
 func Setup(printer io.IO, opts Options) error {
-	err := checkPreconditions(opts)
+	distro, err := checkPreconditions(opts)
 	if err != nil {
 		return rerrors.Wrap(err)
 	}
+
+	opts.Distro = distro
 
 	ctx := context.Background()
 	steps := buildSteps(opts)
@@ -107,7 +108,7 @@ func buildSteps(opts Options) []step {
 		{
 			label:     "Installing Docker",
 			check:     isDockerInstalled,
-			doneLabel: "Docker already installed",
+			doneLabel: dockerAlreadyInstalled,
 			run:       installDocker,
 		},
 		{
@@ -208,30 +209,25 @@ func printSummary(printer io.IO, summary []string) {
 	}
 }
 
-func checkPreconditions(opts Options) error {
+func checkPreconditions(opts Options) (Distro, error) {
 	if os.Geteuid() != 0 {
-		return rerrors.Wrap(errNotRoot)
+		return nil, rerrors.Wrap(errNotRoot)
 	}
 
-	content, err := os.ReadFile(osReleasePath)
+	distro, err := detectDistro()
 	if err != nil {
-		return rerrors.Wrap(err, "error reading os-release")
-	}
-
-	id, _ := parseOsRelease(string(content))
-	if id != ubuntuId {
-		return rerrors.Wrap(errUnsupportedOs)
+		return nil, rerrors.Wrap(err)
 	}
 
 	if opts.UserName == "" {
-		return rerrors.Wrap(errEmptyUserName)
+		return nil, rerrors.Wrap(errEmptyUserName)
 	}
 
 	if opts.Password == "" && !UserExists(opts.UserName) {
-		return rerrors.Wrap(errEmptyPassword)
+		return nil, rerrors.Wrap(errEmptyPassword)
 	}
 
-	return nil
+	return distro, nil
 }
 
 func run(tool string, args ...string) error {

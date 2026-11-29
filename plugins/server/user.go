@@ -36,7 +36,9 @@ func isPasswordChangeRequested(opts Options) bool {
 }
 
 func isUserInDockerAndSudoGroups(_ context.Context, opts Options) bool {
-	return isUserInGroups(opts.UserName, dockerGroup, sudoGroup)
+	sudoGrp := defaultDistro(opts).SudoGroupName()
+
+	return isUserInGroups(opts.UserName, dockerGroup, sudoGrp)
 }
 
 func isUserInGroups(userName string, groups ...string) bool {
@@ -67,7 +69,16 @@ func hasAllGroups(idOutput string, groups ...string) bool {
 	return true
 }
 
-func ensureUser(_ context.Context, opts Options) (string, error) {
+func ensureUser(ctx context.Context, opts Options) (string, error) {
+	res, err := defaultDistro(opts).EnsureUser(ctx, opts)
+	if err != nil {
+		return "", rerrors.Wrap(err)
+	}
+
+	return res, nil
+}
+
+func ensureUserUbuntu(_ context.Context, opts Options) (string, error) {
 	doneMessage := "User " + opts.UserName + " already existed, password kept"
 
 	if !UserExists(opts.UserName) {
@@ -97,7 +108,16 @@ func ensureUser(_ context.Context, opts Options) (string, error) {
 	return doneMessage, nil
 }
 
-func addUserToGroups(_ context.Context, opts Options) (string, error) {
+func addUserToGroups(ctx context.Context, opts Options) (string, error) {
+	res, err := defaultDistro(opts).AddUserToGroups(ctx, opts)
+	if err != nil {
+		return "", rerrors.Wrap(err)
+	}
+
+	return res, nil
+}
+
+func addUserToGroupsUbuntu(_ context.Context, opts Options) (string, error) {
 	userName := opts.UserName
 
 	err := run("usermod", "-aG", dockerGroup, userName)

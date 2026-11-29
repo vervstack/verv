@@ -23,11 +23,24 @@ const (
 	aptTimeout = 10 * time.Minute
 
 	dpkgInstalledStatus = "install ok installed"
+
+	caCertificatesPackage = "ca-certificates"
 )
 
-var basePackages = []string{"curl", sudoGroup, "ca-certificates", "gnupg"}
+var basePackages = []string{"curl", sudoGroup, caCertificatesPackage, "gnupg"}
 
-func installBasePackages(_ context.Context, _ Options) (string, error) {
+func installBasePackages(ctx context.Context, opts Options) (string, error) {
+	d := defaultDistro(opts)
+
+	res, err := d.InstallBasePackages(ctx, opts)
+	if err != nil {
+		return "", rerrors.Wrap(err)
+	}
+
+	return res, nil
+}
+
+func installBasePackagesUbuntu(_ context.Context, _ Options) (string, error) {
 	err := aptGet("update")
 	if err != nil {
 		return "", rerrors.Wrap(err, "error updating package index")
@@ -43,7 +56,13 @@ func installBasePackages(_ context.Context, _ Options) (string, error) {
 	return "Base packages installed", nil
 }
 
-func areBasePackagesInstalled(_ context.Context, _ Options) bool {
+func areBasePackagesInstalled(ctx context.Context, opts Options) bool {
+	d := defaultDistro(opts)
+
+	return d.AreBasePackagesInstalled(ctx, opts)
+}
+
+func areBasePackagesInstalledUbuntu(_ context.Context, _ Options) bool {
 	for _, pkg := range basePackages {
 		req := cmd.Request{Tool: "dpkg-query", Args: []string{"-W", "-f", "${Status}", pkg}}
 

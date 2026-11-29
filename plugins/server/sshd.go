@@ -26,7 +26,7 @@ func isPubkeyAuthEnabled(content string) bool {
 	return !strings.Contains(content, "#PubkeyAuthentication yes")
 }
 
-func enablePubkeyAuthInSshd(_ context.Context, _ Options) (string, error) {
+func enablePubkeyAuthInSshd(ctx context.Context, opts Options) (string, error) {
 	content, err := os.ReadFile(sshdConfigPath)
 	if err != nil {
 		return "", rerrors.Wrap(err, "error reading sshd config")
@@ -39,7 +39,7 @@ func enablePubkeyAuthInSshd(_ context.Context, _ Options) (string, error) {
 		return "", rerrors.Wrap(err, "error writing sshd config")
 	}
 
-	err = run("systemctl", "restart", "ssh")
+	err = defaultDistro(opts).RestartSsh(ctx)
 	if err != nil {
 		return "", rerrors.Wrap(err, "error restarting ssh")
 	}

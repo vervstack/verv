@@ -11,6 +11,8 @@ import (
 )
 
 const (
+	dockerAlreadyInstalled = "Docker already installed"
+
 	dockerGpgUrl   = "https://download.docker.com/linux/ubuntu/gpg"
 	keyringsDir    = "/etc/apt/keyrings"
 	dockerKeyPath  = "/etc/apt/keyrings/docker.gpg"
@@ -18,13 +20,26 @@ const (
 	dockerRepoUrl  = "https://download.docker.com/linux/ubuntu"
 )
 
-func isDockerInstalled(_ context.Context, _ Options) bool {
+func isDockerInstalled(ctx context.Context, opts Options) bool {
+	return defaultDistro(opts).IsDockerInstalled(ctx, opts)
+}
+
+func isDockerInstalledUbuntu(_ context.Context, _ Options) bool {
 	return cmd.IsInstalled("docker")
 }
 
-func installDocker(ctx context.Context, _ Options) (string, error) {
+func installDocker(ctx context.Context, opts Options) (string, error) {
+	res, err := defaultDistro(opts).InstallDocker(ctx, opts)
+	if err != nil {
+		return "", rerrors.Wrap(err)
+	}
+
+	return res, nil
+}
+
+func installDockerUbuntu(ctx context.Context, _ Options) (string, error) {
 	if cmd.IsInstalled("docker") {
-		return "Docker already installed", nil
+		return dockerAlreadyInstalled, nil
 	}
 
 	err := addDockerRepository(ctx)

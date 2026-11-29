@@ -10,4 +10,7 @@ type Options struct {
 	IsSysboxSkipped bool
 	// IsDockerRestartAllowed confirms that installing sysbox may restart Docker and stop running containers.
 	IsDockerRestartAllowed bool
+
+	// Distro overrides the detected Linux distribution when non-nil.
+	Distro Distro
 }
