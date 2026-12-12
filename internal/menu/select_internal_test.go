@@ -335,7 +335,7 @@ func Test_NavModel_ViewShowsLogoAndDescriptionAfterOptions(t *testing.T) {
 		require.NotContains(t, view, "╭─ VERV")
 		require.Contains(t, view, "example description")
 
-		if size.Height >= 15 {
+		if size.Height >= 24 {
 			optionIndex := strings.Index(view, "example")
 			require.NotEqual(t, -1, optionIndex)
 			require.Less(t, optionIndex, strings.Index(view, "example description"))

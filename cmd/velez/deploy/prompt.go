@@ -1,7 +1,6 @@
 package deploy
 
 import (
-	"errors"
 	"fmt"
 
 	"github.com/charmbracelet/huh"
@@ -41,12 +40,12 @@ func selectVersion(printer io.IO, title string, tags []string) (version string, 
 
 	form := huh.NewForm(huh.NewGroup(sel)).WithShowHelp(false).WithTheme(menu.Theme())
 
-	err = form.Run()
-	if err != nil {
-		if errors.Is(err, huh.ErrUserAborted) {
-			return "", true, nil
-		}
+	err = menu.RunForm(form)
+	if form.State == huh.StateAborted {
+		return "", true, nil
+	}
 
+	if err != nil {
 		return "", false, rerrors.Wrap(err, "error running version picker")
 	}
 
@@ -68,12 +67,12 @@ func promptWithDefault(printer io.IO, title, def string) (value string, aborted 
 
 	form := huh.NewForm(huh.NewGroup(input)).WithShowHelp(false)
 
-	err = form.Run()
-	if err != nil {
-		if errors.Is(err, huh.ErrUserAborted) {
-			return "", true, nil
-		}
+	err = menu.RunForm(form)
+	if form.State == huh.StateAborted {
+		return "", true, nil
+	}
 
+	if err != nil {
 		return "", false, rerrors.Wrap(err, "error running input prompt")
 	}
 

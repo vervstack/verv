@@ -106,6 +106,7 @@ func Select(entries []Entry, header Header) (*Entry, error) {
 		descriptionFor: descriptionFor,
 		maxSkip:        len(options),
 		header:         renderHeader(header),
+		banner:         NewBanner(),
 	}
 
 	_, err := tea.NewProgram(model, tea.WithOutput(os.Stderr), tea.WithAltScreen()).Run()
@@ -183,16 +184,30 @@ type navModel struct {
 	descriptionFor func() string
 	maxSkip        int
 	header         string
+	banner         *Banner
 }
 
 func (m navModel) Init() tea.Cmd {
-	return m.form.Init()
+	if m.banner == nil {
+		m.banner = NewBanner()
+	}
+
+	return tea.Batch(m.form.Init(), m.banner.Init())
 }
 
 func (m navModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if m.banner == nil {
+		m.banner = NewBanner()
+	}
+
+	_, bannerCmd := m.banner.Update(msg)
+	if _, ok := msg.(bannerTick); ok {
+		return m, bannerCmd
+	}
+
 	if size, ok := msg.(tea.WindowSizeMsg); ok {
 		width := max(1, size.Width)
-		height := max(1, size.Height-lipgloss.Height(m.header)-formSpacing)
+		height := max(1, size.Height-lipgloss.Height(m.banner.View())-lipgloss.Height(m.header)-formSpacing)
 
 		m.form.WithWidth(width).WithHeight(height)
 	}
@@ -202,7 +217,7 @@ func (m navModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		m.form = asForm(newForm, m.form)
 
-		return m, cmd
+		return m, tea.Batch(cmd, bannerCmd)
 	}
 
 	var cmd tea.Cmd
@@ -218,11 +233,15 @@ func (m navModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	}
 
-	return m, cmd
+	return m, tea.Batch(cmd, bannerCmd)
 }
 
 func (m navModel) View() string {
 	view := m.header + "\n\n" + m.form.View()
+	if m.banner != nil && m.banner.View() != "" {
+		view = m.banner.View() + "\n" + view
+	}
+
 	if m.descriptionFor != nil {
 		if description := m.descriptionFor(); description != "" {
 			view += "\n\n" + description
@@ -319,7 +338,6 @@ func firstSelectable(options []huh.Option[*cobra.Command]) *cobra.Command {
 
 // renderHeader renders the project context and any available update on one line.
 func renderHeader(header Header) string {
-	logo := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).Render(wordmarkStyle.Render(wordmark))
 	line := pathStyle.Render(header.Path)
 
 	if header.IsVervProject {
@@ -335,7 +353,7 @@ func renderHeader(header Header) string {
 		line += " · " + updateStyle.Render(updateNotice(header.UpdateVersion))
 	}
 
-	return logo + "\n" + line
+	return line
 }
 
 // versionLabel renders a version string with a "v" prefix, tolerating

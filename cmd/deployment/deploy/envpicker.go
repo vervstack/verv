@@ -1,7 +1,6 @@
 package deploy
 
 import (
-	"errors"
 	"fmt"
 
 	"github.com/charmbracelet/huh"
@@ -40,12 +39,12 @@ func (p *projectDeploy) resolveEnvironment(flagValue string) (environment string
 
 	form := huh.NewForm(huh.NewGroup(sel)).WithShowHelp(false).WithTheme(menu.Theme())
 
-	err = form.Run()
-	if err != nil {
-		if errors.Is(err, huh.ErrUserAborted) {
-			return "", true, nil
-		}
+	err = menu.RunForm(form)
+	if form.State == huh.StateAborted {
+		return "", true, nil
+	}
 
+	if err != nil {
 		return "", false, rerrors.Wrap(err, "error running environment picker")
 	}
 

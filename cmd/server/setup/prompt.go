@@ -1,12 +1,13 @@
 package setup
 
 import (
-	"errors"
 	"fmt"
 	"strings"
 
 	"github.com/charmbracelet/huh"
 	"go.redsock.ru/rerrors"
+
+	"go.vervstack.ru/verv/internal/menu"
 
 	"go.vervstack.ru/verv/internal/io"
 	"go.vervstack.ru/verv/internal/io/colors"
@@ -41,12 +42,12 @@ func promptPassword(
 
 	form := huh.NewForm(huh.NewGroup(input)).WithShowHelp(false)
 
-	err = form.Run()
-	if err != nil {
-		if errors.Is(err, huh.ErrUserAborted) {
-			return "", true, nil
-		}
+	err = menu.RunForm(form)
+	if form.State == huh.StateAborted {
+		return "", true, nil
+	}
 
+	if err != nil {
 		return "", false, rerrors.Wrap(err, "error running password prompt")
 	}
 
@@ -80,12 +81,12 @@ func confirmDeploy() (isConfirmed bool, aborted bool, err error) {
 
 	form := huh.NewForm(huh.NewGroup(confirm)).WithShowHelp(false)
 
-	err = form.Run()
-	if err != nil {
-		if errors.Is(err, huh.ErrUserAborted) {
-			return false, true, nil
-		}
+	err = menu.RunForm(form)
+	if form.State == huh.StateAborted {
+		return false, true, nil
+	}
 
+	if err != nil {
 		return false, false, rerrors.Wrap(err, "error running deploy confirmation")
 	}
 
@@ -105,12 +106,12 @@ func confirmSysboxInstall(printer io.IO) (isConfirmed bool, aborted bool, err er
 
 	form := huh.NewForm(huh.NewGroup(confirm)).WithShowHelp(false)
 
-	err = form.Run()
-	if err != nil {
-		if errors.Is(err, huh.ErrUserAborted) {
-			return false, true, nil
-		}
+	err = menu.RunForm(form)
+	if form.State == huh.StateAborted {
+		return false, true, nil
+	}
 
+	if err != nil {
 		return false, false, rerrors.Wrap(err, "error running sysbox install confirmation")
 	}
 
@@ -135,12 +136,12 @@ func promptSysboxVersion(printer io.IO, versions []string) (version string, abor
 
 	form := huh.NewForm(huh.NewGroup(input)).WithShowHelp(false)
 
-	err = form.Run()
-	if err != nil {
-		if errors.Is(err, huh.ErrUserAborted) {
-			return "", true, nil
-		}
+	err = menu.RunForm(form)
+	if form.State == huh.StateAborted {
+		return "", true, nil
+	}
 
+	if err != nil {
 		return "", false, rerrors.Wrap(err, "error running sysbox version prompt")
 	}
 
@@ -170,12 +171,12 @@ func confirmDockerRestart(containers int) (isConfirmed bool, aborted bool, err e
 
 	form := huh.NewForm(huh.NewGroup(confirm)).WithShowHelp(false)
 
-	err = form.Run()
-	if err != nil {
-		if errors.Is(err, huh.ErrUserAborted) {
-			return false, true, nil
-		}
+	err = menu.RunForm(form)
+	if form.State == huh.StateAborted {
+		return false, true, nil
+	}
 
+	if err != nil {
 		return false, false, rerrors.Wrap(err, "error running docker restart confirmation")
 	}
 

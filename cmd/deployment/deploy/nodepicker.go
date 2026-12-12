@@ -1,7 +1,6 @@
 package deploy
 
 import (
-	"errors"
 	"fmt"
 
 	"github.com/charmbracelet/huh"
@@ -63,12 +62,12 @@ func (p *projectDeploy) pickNode(
 
 	form := huh.NewForm(huh.NewGroup(sel)).WithShowHelp(false).WithTheme(menu.Theme())
 
-	err = form.Run()
-	if err != nil {
-		if errors.Is(err, huh.ErrUserAborted) {
-			return 0, true, nil
-		}
+	err = menu.RunForm(form)
+	if form.State == huh.StateAborted {
+		return 0, true, nil
+	}
 
+	if err != nil {
 		return 0, false, rerrors.Wrap(err, "error running node picker")
 	}
 

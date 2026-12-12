@@ -2,7 +2,6 @@ package deploy
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/url"
 	"strings"
@@ -67,12 +66,12 @@ func (p *projectDeploy) addNode(ctx context.Context, store *nodes.Store) (aborte
 
 	form := huh.NewForm(huh.NewGroup(addressInput, secretInput)).WithShowHelp(false).WithTheme(menu.Theme())
 
-	err = form.Run()
-	if err != nil {
-		if errors.Is(err, huh.ErrUserAborted) {
-			return true, nil
-		}
+	err = menu.RunForm(form)
+	if form.State == huh.StateAborted {
+		return true, nil
+	}
 
+	if err != nil {
 		return false, rerrors.Wrap(err, "error running add node form")
 	}
 
@@ -143,12 +142,12 @@ func (p *projectDeploy) chooseScope(store *nodes.Store) (scope nodes.Scope, abor
 
 	form := huh.NewForm(huh.NewGroup(sel)).WithShowHelp(false).WithTheme(menu.Theme())
 
-	err = form.Run()
-	if err != nil {
-		if errors.Is(err, huh.ErrUserAborted) {
-			return nodes.ScopeGlobal, true, nil
-		}
+	err = menu.RunForm(form)
+	if form.State == huh.StateAborted {
+		return nodes.ScopeGlobal, true, nil
+	}
 
+	if err != nil {
 		return nodes.ScopeGlobal, false, rerrors.Wrap(err, "error running scope picker")
 	}
 
