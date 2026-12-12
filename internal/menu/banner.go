@@ -21,25 +21,19 @@ const (
 
 type bannerTick time.Time
 
-type villageCell struct {
-	x, y, style, phase int
-	char               rune
-}
-
-type villageObject struct {
-	cells  []villageCell
-	phases int
+type container struct {
+	column, level, style int
+	name                 string
 }
 
 type Banner struct {
 	width                 int
-	objects               [objectCount]villageObject
-	grass                 []villageCell
-	count, current, phase int
+	objects               [objectCount]container
+	count, current        int
 	logo                  string
 	logoLines             []string
 	logoWidth, logoHeight int
-	styles                [10]lipgloss.Style
+	styles                [5]lipgloss.Style
 	frame                 lipgloss.Style
 }
 
@@ -60,22 +54,22 @@ func NewBanner(setupDone, setupTotal int) *Banner {
 func newBannerWithSeed(setupDone, setupTotal int, seed uint64) *Banner {
 	logo := wordmarkStyle.Render(wordmark)
 	b := &Banner{
-		count: min(max(setupDone, 0), objectCount),
+		count: objectCount,
 		logo:  logo, logoLines: strings.Split(logo, "\n"),
 		logoWidth: lipgloss.Width(logo), logoHeight: lipgloss.Height(logo),
 		frame: lipgloss.NewStyle().Border(lipgloss.RoundedBorder()),
 	}
 
-	if setupTotal == 0 {
-		b.count = objectCount
+	if setupTotal > 0 {
+		b.count = min(max(setupDone, 0), setupTotal) * objectCount / setupTotal
 	}
 
-	colors := [10]string{"28", "34", "70", "94", "130", "136", "220", "39", "255", "220"}
+	colors := [5]string{"30", "32", "245", "36", "130"}
 	for i, color := range colors {
 		b.styles[i] = lipgloss.NewStyle().Foreground(lipgloss.Color(color))
 	}
 
-	b.makeVillage(rand.New(rand.NewSource(int64(seed))))
+	b.makeYard(rand.New(rand.NewSource(int64(seed))))
 
 	return b
 }
@@ -101,12 +95,7 @@ func (b *Banner) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return b, nil
 		}
 
-		b.phase++
-		if b.phase >= b.objects[b.current].phases {
-			b.current++
-
-			b.phase = 0
-		}
+		b.current++
 
 		if b.current < b.count {
 			return b, bannerClock()
@@ -141,15 +130,8 @@ func (b *Banner) View() string {
 			styles[x] = -1
 		}
 
-		b.paintCells(cells, styles, b.grass, y, width, 1)
-
-		for i := 0; i < b.count && i <= b.current; i++ {
-			phase := b.objects[i].phases
-			if i == b.current {
-				phase = b.phase
-			}
-
-			b.paintCells(cells, styles, b.objects[i].cells, y, width, phase)
+		for i := range b.current {
+			b.paintContainer(cells, styles, b.objects[i], y, logoX)
 		}
 
 		rows[y] = b.renderSegments(cells, styles, y, logoX, logoY)
@@ -158,133 +140,77 @@ func (b *Banner) View() string {
 	return b.frame.Render(strings.Join(rows, "\n"))
 }
 
-//nolint:mnd,gocognit,cyclop,funlen // Scene coordinates and sprite phases are fixed artwork.
-func (b *Banner) makeVillage(r *rand.Rand) {
-	for range 85 {
-		b.grass = append(b.grass, villageCell{x: 20 + r.Intn(960), y: 1 + r.Intn(12), style: 2, char: '.'})
+//nolint:mnd // The fixed stack pattern fills the fourteen-row frame interior.
+func (b *Banner) makeYard(r *rand.Rand) {
+	names := []string{
+		"verv", "velez", "api", "postgres", "redis", "nginx", "grafana", "worker",
+		"bot", "migrator", "cache", "queue", "webhook", "scheduler", "backup",
 	}
+	r.Shuffle(len(names), func(i, j int) { names[i], names[j] = names[j], names[i] })
 
-	// Coordinates are thousandths of the interior width so resize never changes the layout.
-	houseX := 90 + r.Intn(30)
-	barnX := 760 + r.Intn(30)
-	churchX := 610 + r.Intn(30)
-	wellX := 320 + r.Intn(30)
-	pondX := 850 + r.Intn(40)
+	columns := r.Perm(4)
+	index := 0
 
-	for y := range 3 {
-		for x := range 5 {
-			style := 4 + r.Intn(2)
-			if y == 0 {
-				style = 3
+	for level := range 3 {
+		for _, column := range columns {
+			if level == 2 && column >= 2 {
+				continue
 			}
 
-			b.addCell(0, houseX+x*14, 3+y, style, 3-y, '▒')
+			b.objects[index] = container{column: column, level: level, style: r.Intn(len(b.styles)), name: names[index]}
+			index++
 		}
 	}
+}
 
-	for y := 6; y < 9; y++ {
-		for x := range 7 {
-			b.addCell(0, houseX-20+x*14, y, 5, 3, ',')
+//nolint:mnd,cyclop // Stack coordinates are expressed in thousandths of each side of the logo.
+func (b *Banner) paintContainer(cells []rune, styles []int, object container, y, logoX int) {
+	top := 11 - object.level*3
+	if y < top || y > top+2 {
+		return
+	}
+
+	start, end := 0, logoX
+	column := object.column
+
+	if column >= 2 {
+		start, end = logoX+b.logoWidth, len(cells)
+
+		column -= 2
+	}
+
+	width := end - start
+	left := start + width*(column*500)/1000
+	right := start + width*((column+1)*500)/1000 - 1
+
+	if right-left < 2 {
+		return
+	}
+
+	for x := left; x <= right; x++ {
+		char := '─'
+		if y == top+1 {
+			char = ' '
 		}
-	}
 
-	for x := houseX + 60; x <= barnX; x += 12 {
-		char := '·'
-		if x%3 == 0 {
-			char = '░'
+		switch x {
+		case left:
+			char = []rune{'┌', '│', '└'}[y-top]
+		case right:
+			char = []rune{'┐', '│', '┘'}[y-top]
 		}
 
-		b.addCell(1, x, 10, 5, 1+(x-houseX)*4/(barnX-houseX+1), char)
+		cells[x], styles[x] = char, object.style
 	}
 
-	for _, x := range []int{houseX + 60, wellX, churchX, barnX} {
-		for y := 6; y < 10; y++ {
-			b.addCell(1, x, y, 5, 4, '·')
-		}
-	}
-
-	for range 8 {
-		x := 180 + r.Intn(90)
-		y := 2 + r.Intn(9)
-		b.addCell(2, x, y, 3, 1, '│')
-		b.addCell(2, x, y-1, 1, 2, '♣')
-	}
-
-	b.addCell(3, wellX, 7, 8, 1, '◎')
-
-	for y := range 3 {
-		for x := range 7 {
-			style := 4
-			if y == 0 {
-				style = 3
+	if y == top+1 {
+		for i, char := range []rune(object.name) {
+			if left+1+i >= right {
+				break
 			}
 
-			b.addCell(4, barnX+x*12, 4+y, style, 3-y, '▒')
+			cells[left+1+i] = char
 		}
-	}
-
-	for i := range 3 {
-		b.addCell(5, 710+i*20, 10, 6, i+1, '▲')
-	}
-
-	for y := range 3 {
-		for x := range 4 {
-			b.addCell(6, churchX+x*14, 4+y, 8, 1+y, '□')
-		}
-	}
-
-	b.addCell(6, churchX+14, 3, 9, 4, '◠')
-	b.addCell(6, churchX+14, 2, 9, 5, '●')
-
-	for y := range 3 {
-		for x := range 6 {
-			b.addCell(7, pondX+x*12, 7+y, 7, y+1, '≈')
-		}
-	}
-
-	// Fence coordinates are special: x = -1/-2 denotes the left/right edge.
-	for x := range 1001 {
-		b.addCell(8, x, 0, 4, 1+x/250, '═')
-		b.addCell(8, x, 13, 4, 5+x/250, '═')
-	}
-
-	for y := 1; y < 13; y++ {
-		b.addCell(8, -1, y, 4, 9, '║')
-		b.addCell(8, -2, y, 4, 10, '║')
-	}
-
-	for x := 470; x <= 530; x++ {
-		b.addCell(9, x, 13, 3, 1, ' ')
-	}
-
-	b.addCell(9, 470, 13, 3, 2, '╫')
-	b.addCell(9, 530, 13, 3, 2, '╫')
-}
-
-func (b *Banner) addCell(object, x, y, style, phase int, char rune) {
-	cell := villageCell{x: x, y: y, style: style, phase: phase, char: char}
-
-	b.objects[object].cells = append(b.objects[object].cells, cell)
-	b.objects[object].phases = max(b.objects[object].phases, phase)
-}
-
-//nolint:mnd // Scene coordinates are expressed in thousandths.
-func (b *Banner) paintCells(cells []rune, styles []int, scene []villageCell, y, width, phase int) {
-	for _, cell := range scene {
-		if cell.y != y || cell.phase > phase {
-			continue
-		}
-
-		x := 1 + cell.x*(width-3)/1000
-		if cell.x == -1 {
-			x = 0
-		}
-
-		if cell.x == -2 {
-			x = width - 1
-		}
-
-		cells[x], styles[x] = cell.char, cell.style
 	}
 }
 

@@ -23,8 +23,8 @@ func finishBanner(b *Banner) tea.Cmd {
 func TestBannerDeterministicAndStops(t *testing.T) {
 	t.Parallel()
 
-	a := NewBanner(0, 0)
-	b := NewBanner(0, 0)
+	a := newBannerWithSeed(0, 0, 42)
+	b := newBannerWithSeed(0, 0, 42)
 	size := tea.WindowSizeMsg{Width: 100}
 	a.Update(size)
 	b.Update(size)
@@ -54,15 +54,21 @@ func TestBannerProgress(t *testing.T) {
 
 	for _, tc := range []struct {
 		done, total, count int
-		hasFence           bool
 	}{
-		{0, 10, 0, false}, {8, 10, 8, false}, {9, 10, 9, true}, {0, 0, 10, true},
+		{0, 10, 0}, {4, 8, 5}, {8, 10, 8}, {0, 0, 10},
 	} {
 		b := newBannerWithSeed(tc.done, tc.total, 42)
-		b.Update(tea.WindowSizeMsg{Width: 100})
+		b.Update(tea.WindowSizeMsg{Width: 160})
 		require.Nil(t, finishBanner(b))
 		require.Equal(t, tc.count, b.current)
-		require.Equal(t, tc.hasFence, strings.Contains(strings.Split(b.View(), "\n")[1], "═"))
+
+		for i, object := range b.objects {
+			if i < tc.count {
+				require.Contains(t, b.View(), object.name)
+			} else {
+				require.NotContains(t, b.View(), object.name)
+			}
+		}
 	}
 }
 
@@ -95,4 +101,32 @@ func TestBannerFrameAndLogo(t *testing.T) {
 
 	b.Update(tea.WindowSizeMsg{Width: 40})
 	require.Equal(t, b.logo, b.View())
+}
+
+func TestBannerLayoutAvoidsLogoAndSurvivesResize(t *testing.T) {
+	t.Parallel()
+
+	b := newBannerWithSeed(0, 0, 42)
+	finishBanner(b)
+
+	objects := b.objects
+	for _, width := range []int{60, 80, 160} {
+		b.Update(tea.WindowSizeMsg{Width: width})
+		require.Equal(t, objects, b.objects)
+
+		interiorWidth := width - borderSize
+		logoX := (interiorWidth - b.logoWidth) / 2
+
+		for _, object := range b.objects {
+			for y := range bannerHeight - borderSize {
+				cells := make([]rune, interiorWidth)
+				styles := make([]int, interiorWidth)
+				b.paintContainer(cells, styles, object, y, logoX)
+
+				for x := logoX; x < logoX+b.logoWidth; x++ {
+					require.Zero(t, cells[x])
+				}
+			}
+		}
+	}
 }
