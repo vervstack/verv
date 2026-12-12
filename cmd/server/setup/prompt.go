@@ -42,7 +42,7 @@ func promptPassword(
 
 	form := huh.NewForm(huh.NewGroup(input)).WithShowHelp(false)
 
-	err = menu.RunForm(form)
+	err = menu.RunForm(form, 0, 0)
 	if form.State == huh.StateAborted {
 		return "", true, nil
 	}
@@ -81,7 +81,7 @@ func confirmDeploy() (isConfirmed bool, aborted bool, err error) {
 
 	form := huh.NewForm(huh.NewGroup(confirm)).WithShowHelp(false)
 
-	err = menu.RunForm(form)
+	err = menu.RunForm(form, 0, 0)
 	if form.State == huh.StateAborted {
 		return false, true, nil
 	}
@@ -106,7 +106,7 @@ func confirmSysboxInstall(printer io.IO) (isConfirmed bool, aborted bool, err er
 
 	form := huh.NewForm(huh.NewGroup(confirm)).WithShowHelp(false)
 
-	err = menu.RunForm(form)
+	err = menu.RunForm(form, 0, 0)
 	if form.State == huh.StateAborted {
 		return false, true, nil
 	}
@@ -136,7 +136,7 @@ func promptSysboxVersion(printer io.IO, versions []string) (version string, abor
 
 	form := huh.NewForm(huh.NewGroup(input)).WithShowHelp(false)
 
-	err = menu.RunForm(form)
+	err = menu.RunForm(form, 0, 0)
 	if form.State == huh.StateAborted {
 		return "", true, nil
 	}
@@ -171,7 +171,7 @@ func confirmDockerRestart(containers int) (isConfirmed bool, aborted bool, err e
 
 	form := huh.NewForm(huh.NewGroup(confirm)).WithShowHelp(false)
 
-	err = menu.RunForm(form)
+	err = menu.RunForm(form, 0, 0)
 	if form.State == huh.StateAborted {
 		return false, true, nil
 	}

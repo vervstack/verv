@@ -66,7 +66,7 @@ func (p *projectDeploy) addNode(ctx context.Context, store *nodes.Store) (aborte
 
 	form := huh.NewForm(huh.NewGroup(addressInput, secretInput)).WithShowHelp(false).WithTheme(menu.Theme())
 
-	err = menu.RunForm(form)
+	err = menu.RunForm(form, 0, 0)
 	if form.State == huh.StateAborted {
 		return true, nil
 	}
@@ -142,7 +142,7 @@ func (p *projectDeploy) chooseScope(store *nodes.Store) (scope nodes.Scope, abor
 
 	form := huh.NewForm(huh.NewGroup(sel)).WithShowHelp(false).WithTheme(menu.Theme())
 
-	err = menu.RunForm(form)
+	err = menu.RunForm(form, 0, 0)
 	if form.State == huh.StateAborted {
 		return nodes.ScopeGlobal, true, nil
 	}

@@ -106,7 +106,7 @@ func Select(entries []Entry, header Header) (*Entry, error) {
 		descriptionFor: descriptionFor,
 		maxSkip:        len(options),
 		header:         renderHeader(header),
-		banner:         NewBanner(),
+		banner:         NewBanner(header.SetupDone, header.SetupTotal),
 	}
 
 	_, err := tea.NewProgram(model, tea.WithOutput(os.Stderr), tea.WithAltScreen()).Run()
@@ -189,7 +189,7 @@ type navModel struct {
 
 func (m navModel) Init() tea.Cmd {
 	if m.banner == nil {
-		m.banner = NewBanner()
+		m.banner = NewBanner(0, 0)
 	}
 
 	return tea.Batch(m.form.Init(), m.banner.Init())
@@ -197,7 +197,7 @@ func (m navModel) Init() tea.Cmd {
 
 func (m navModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if m.banner == nil {
-		m.banner = NewBanner()
+		m.banner = NewBanner(0, 0)
 	}
 
 	_, bannerCmd := m.banner.Update(msg)

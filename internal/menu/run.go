@@ -41,11 +41,11 @@ func (m formModel) View() string {
 }
 
 // RunForm runs a form beneath the animated banner and quietly handles cancellation.
-func RunForm(form *huh.Form) error {
+func RunForm(form *huh.Form, setupDone, setupTotal int) error {
 	form.SubmitCmd = tea.Quit
 	form.CancelCmd = tea.Interrupt
 
-	model := formModel{form: form, banner: NewBanner()}
+	model := formModel{form: form, banner: NewBanner(setupDone, setupTotal)}
 	_, err := tea.NewProgram(model, tea.WithAltScreen(), tea.WithOutput(os.Stderr)).Run()
 
 	if errors.Is(err, tea.ErrInterrupted) {

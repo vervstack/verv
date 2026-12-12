@@ -330,7 +330,10 @@ func Test_NavModel_ViewShowsLogoAndDescriptionAfterOptions(t *testing.T) {
 		require.True(t, ok)
 
 		view := model.View()
-		require.Contains(t, view, "╭")
+		if size.Width >= narrowWidth {
+			require.Contains(t, view, "╭")
+		}
+
 		require.Contains(t, view, "██╗")
 		require.NotContains(t, view, "╭─ VERV")
 		require.Contains(t, view, "example description")

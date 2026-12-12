@@ -62,7 +62,7 @@ func (p *projectDeploy) pickNode(
 
 	form := huh.NewForm(huh.NewGroup(sel)).WithShowHelp(false).WithTheme(menu.Theme())
 
-	err = menu.RunForm(form)
+	err = menu.RunForm(form, 0, 0)
 	if form.State == huh.StateAborted {
 		return 0, true, nil
 	}

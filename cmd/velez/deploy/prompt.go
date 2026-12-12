@@ -40,7 +40,7 @@ func selectVersion(printer io.IO, title string, tags []string) (version string, 
 
 	form := huh.NewForm(huh.NewGroup(sel)).WithShowHelp(false).WithTheme(menu.Theme())
 
-	err = menu.RunForm(form)
+	err = menu.RunForm(form, 0, 0)
 	if form.State == huh.StateAborted {
 		return "", true, nil
 	}
@@ -67,7 +67,7 @@ func promptWithDefault(printer io.IO, title, def string) (value string, aborted 
 
 	form := huh.NewForm(huh.NewGroup(input)).WithShowHelp(false)
 
-	err = menu.RunForm(form)
+	err = menu.RunForm(form, 0, 0)
 	if form.State == huh.StateAborted {
 		return "", true, nil
 	}
