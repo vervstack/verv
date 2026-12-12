@@ -10,168 +10,207 @@ import (
 )
 
 const (
-	bannerHeight    = 16
-	travelerSpacing = 15
-
-	logoTop         = 4
-	roadSeedRange   = 1000
-	roadMinLength   = 8
-	roadLengthRange = 30
-	frameInterval   = 100 * time.Millisecond
-	narrowWidth     = 60
+	bannerHeight       = 16
+	frameInterval      = 100 * time.Millisecond
+	narrowWidth        = 60
+	holdTicks          = 10
+	borderSize         = 2
+	buildingMinWidth   = 4
+	buildingWidthRange = 5
+	bodyStyleCount     = 2
+	buildingMinHeight  = 3
 )
 
 type bannerTick time.Time
 
-type road struct {
-	start, length, limit int
-	isGrowing            bool
+type building struct {
+	start, width, height, target int
+	style                        int
 }
-type traveler struct {
-	row, x, direction int
-	color             string
-}
+
 type Banner struct {
-	width     int
-	roads     [4]road
-	travelers [3]traveler
+	width      int
+	buildings  []building
+	hold       int
+	logo       string
+	logoLines  []string
+	logoWidth  int
+	logoHeight int
+	styles     [3]lipgloss.Style
+	frame      lipgloss.Style
 }
 
 func NewBanner() *Banner {
-	b := &Banner{}
-	for i := range b.roads {
-		b.roads[i] = road{start: rand.Intn(roadSeedRange), limit: roadMinLength + rand.Intn(roadLengthRange), isGrowing: true}
-	}
+	logoStyle := lipgloss.NewStyle().Border(lipgloss.RoundedBorder())
+	logo := logoStyle.Render(wordmarkStyle.Render(wordmark))
 
-	for i := range b.travelers {
-		b.travelers[i] = traveler{row: i, x: -i * travelerSpacing, direction: 1, color: []string{"212", "78", "221"}[i]}
+	return &Banner{
+		logo:       logo,
+		logoLines:  strings.Split(logo, "\n"),
+		logoWidth:  lipgloss.Width(logo),
+		logoHeight: lipgloss.Height(logo),
+		styles: [3]lipgloss.Style{
+			lipgloss.NewStyle().Foreground(lipgloss.Color("60")),
+			lipgloss.NewStyle().Foreground(lipgloss.Color("62")),
+			lipgloss.NewStyle().Foreground(lipgloss.Color("221")),
+		},
+		frame: lipgloss.NewStyle().Border(lipgloss.RoundedBorder()),
 	}
-
-	return b
 }
 
 func bannerClock() tea.Cmd {
 	return tea.Tick(frameInterval, func(t time.Time) tea.Msg { return bannerTick(t) })
 }
+
 func (b *Banner) Init() tea.Cmd { return bannerClock() }
+
 func (b *Banner) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
-		b.width = msg.Width
+		if b.width != msg.Width {
+			b.width = msg.Width
+			b.resetCity()
+		}
 	case bannerTick:
-		b.advanceRoads()
-		b.advanceTravelers()
+		b.advanceCity()
 
 		return b, bannerClock()
 	}
 
 	return b, nil
 }
+
 func (b *Banner) View() string {
 	if b.width <= 0 {
 		return ""
 	}
 
-	logo := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).Render(wordmarkStyle.Render(wordmark))
 	if b.width < narrowWidth {
-		return logo
+		return b.logo
 	}
 
-	lines := strings.Split(logo, "\n")
-	rows := make([]string, bannerHeight)
+	width := b.width - borderSize
+	height := bannerHeight - borderSize
+	logoX := (width - b.logoWidth) / borderSize
+	logoY := (height - b.logoHeight) / borderSize
+	rows := make([]string, height)
 
 	for y := range rows {
-		switch {
-		case y >= logoTop && y < logoTop+len(lines):
-			rows[y] = lipgloss.PlaceHorizontal(b.width, lipgloss.Center, lines[y-logoTop])
-		case y < 2 || y >= bannerHeight-2:
-			roadIndex := y
-			if y >= bannerHeight-2 {
-				roadIndex = y - bannerHeight + len(b.roads)
-			}
-
-			rows[y] = b.renderRoad(roadIndex)
-		default:
-			rows[y] = strings.Repeat(" ", b.width)
-		}
+		rows[y] = b.renderRow(y, width, height, logoX, logoY)
 	}
 
-	return strings.Join(rows, "\n")
+	return b.frame.Render(strings.Join(rows, "\n"))
 }
 
-func (b *Banner) advanceRoads() {
-	for i := range b.roads {
-		r := &b.roads[i]
-		if r.isGrowing {
-			r.length++
-			if r.length >= r.limit {
-				r.isGrowing = false
-			}
-		} else {
-			r.length--
-			if r.length <= 0 {
-				r.isGrowing = true
-				r.start = rand.Intn(roadSeedRange)
-				r.limit = roadMinLength + rand.Intn(roadLengthRange)
-			}
+func (b *Banner) resetCity() {
+	b.buildings = nil
+	b.hold = 0
+
+	for x := 0; x < b.width-2; {
+		width := min(buildingMinWidth+rand.Intn(buildingWidthRange), b.width-2-x)
+		house := building{
+			start: x, width: width, target: buildingMinHeight + rand.Intn(bannerHeight-buildingMinWidth),
+			style: rand.Intn(bodyStyleCount),
 		}
+
+		b.buildings = append(b.buildings, house)
+
+		x += width + 1
 	}
 }
 
-func (b *Banner) advanceTravelers() {
-	for i := range b.travelers {
-		t := &b.travelers[i]
+func (b *Banner) advanceCity() {
+	if len(b.buildings) == 0 {
+		return
+	}
 
-		t.x += t.direction
+	isComplete := true
 
-		if b.width > 0 && (t.x >= b.width || (t.direction < 0 && t.x < 0)) {
-			t.row = rand.Intn(len(b.roads))
-			t.direction = 1
-			t.x = 0
+	for i := range b.buildings {
+		building := &b.buildings[i]
+		if building.height < building.target {
+			building.height++
 
-			if rand.Intn(len([]bool{true, false})) == 0 {
-				t.direction = -1
-				t.x = b.width - 1
-			}
+			isComplete = false
+		}
+	}
+
+	if isComplete {
+		b.hold++
+		if b.hold >= holdTicks {
+			b.resetCity()
 		}
 	}
 }
 
-func (b *Banner) renderRoad(roadIndex int) string {
-	roadStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("60"))
-	cells := make([]rune, b.width)
+func (b *Banner) renderRow(y, width, height, logoX, logoY int) string {
+	cells := make([]rune, width)
+	styles := make([]int, width)
 
-	for i := range cells {
-		cells[i] = ' '
+	for x := range cells {
+		cells[x] = ' '
+		styles[x] = -1
 	}
 
-	r := b.roads[roadIndex]
-	start := r.start % b.width
+	b.paintRow(cells, styles, y, height, logoX, logoY)
 
-	for x := start; x < min(b.width, start+r.length); x++ {
-		cells[x] = '─'
-	}
-
-	var line strings.Builder
-
-	for x, cell := range cells {
-		color := b.travelerColor(roadIndex, x)
-		if color != "" {
-			line.WriteString(lipgloss.NewStyle().Foreground(lipgloss.Color(color)).Render("●"))
-		} else {
-			line.WriteString(roadStyle.Render(string(cell)))
-		}
-	}
-
-	return line.String()
+	return b.renderSegments(cells, styles, y, logoX, logoY)
 }
 
-func (b *Banner) travelerColor(row, x int) string {
-	for _, t := range b.travelers {
-		if t.row == row && t.x == x {
-			return t.color
+func (b *Banner) paintRow(cells []rune, styles []int, y, height, logoX, logoY int) {
+	for _, building := range b.buildings {
+		if y < height-building.height {
+			continue
+		}
+
+		for x := building.start; x < building.start+building.width; x++ {
+			if b.isLogoCell(x, y, logoX, logoY) {
+				continue
+			}
+
+			cells[x] = '▓'
+			styles[x] = building.style
+
+			if (x-building.start)%4 == 2 && (height-y)%3 == 2 {
+				cells[x] = '░'
+				styles[x] = 2
+			}
 		}
 	}
+}
 
-	return ""
+func (b *Banner) renderSegments(cells []rune, styles []int, y, logoX, logoY int) string {
+	width := len(cells)
+
+	var row strings.Builder
+
+	for x := 0; x < width; {
+		if x == logoX && b.isLogoCell(x, y, logoX, logoY) {
+			row.WriteString(b.logoLines[y-logoY])
+
+			x += b.logoWidth
+
+			continue
+		}
+
+		end := x + 1
+		for end < width && styles[end] == styles[x] && (end != logoX || !b.isLogoCell(end, y, logoX, logoY)) {
+			end++
+		}
+
+		segment := string(cells[x:end])
+		if styles[x] >= 0 {
+			segment = b.styles[styles[x]].Render(segment)
+		}
+
+		row.WriteString(segment)
+
+		x = end
+	}
+
+	return row.String()
+}
+
+func (b *Banner) isLogoCell(x, y, logoX, logoY int) bool {
+	return y >= logoY && y < logoY+b.logoHeight && x >= logoX && x < logoX+b.logoWidth
 }
