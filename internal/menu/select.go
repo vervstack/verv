@@ -17,15 +17,10 @@ const (
 	disabledSuffix       = " (needs a verv project)"
 	dockerDisabledSuffix = " (needs docker engine)"
 	optionIndent         = "  "
+	frameBorders         = 2
+	frameHeaderSpace     = 3
+	frameTitleWidth      = 9
 	setupProgressFormat  = " [%d/%d setup steps complete]"
-
-	wordmark = `
-██╗   ██╗███████╗██████╗ ██╗   ██╗
-██║   ██║██╔════╝██╔══██╗██║   ██║
-██║   ██║█████╗  ██████╔╝██║   ██║
-╚██╗ ██╔╝██╔══╝  ██╔══██╗╚██╗ ██╔╝
- ╚████╔╝ ███████╗██║  ██║ ╚████╔╝
-  ╚═══╝  ╚══════╝╚═╝  ╚═╝  ╚═══╝  `
 )
 
 var (
@@ -44,7 +39,6 @@ var (
 
 	headerStyle   = lipgloss.NewStyle().Bold(true)
 	selectorStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("212")).SetString("◆─ ")
-	wordmarkStyle = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("212"))
 	badgeStyle    = lipgloss.NewStyle().Bold(true)
 	pathStyle     = lipgloss.NewStyle().Faint(true)
 	updateStyle   = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("214"))
@@ -110,7 +104,7 @@ func Select(entries []Entry, header Header) (*Entry, error) {
 		header:         renderHeader(header),
 	}
 
-	_, err := tea.NewProgram(model, tea.WithOutput(os.Stderr)).Run()
+	_, err := tea.NewProgram(model, tea.WithOutput(os.Stderr), tea.WithAltScreen()).Run()
 	if err != nil {
 		if errors.Is(err, tea.ErrInterrupted) {
 			return nil, nil
@@ -189,12 +183,6 @@ func asForm(model tea.Model, fallback *huh.Form) *huh.Form {
 //     as every *cobra.Command does. The description would then never update
 //     past its first render. Description is instead pushed by hand here,
 //     after every keystroke, bypassing that mechanism entirely.
-//
-// It also renders the header itself, rather than the caller Println-ing it
-// before the program starts: bubbletea's inline (non-alt-screen) renderer
-// repaints its own view region every frame, so a header printed beforehand
-// would get overwritten by the first repaint unless it's part of the same
-// View().
 type navModel struct {
 	form           *huh.Form
 	sel            *huh.Select[*cobra.Command]
@@ -202,6 +190,8 @@ type navModel struct {
 	descriptionFor func() string
 	maxSkip        int
 	header         string
+	width          int
+	height         int
 }
 
 func (m navModel) Init() tea.Cmd {
@@ -209,6 +199,21 @@ func (m navModel) Init() tea.Cmd {
 }
 
 func (m navModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if size, ok := msg.(tea.WindowSizeMsg); ok {
+		m.width = size.Width
+		m.height = size.Height
+
+		width := max(1, size.Width-frameBorders)
+		height := max(1, size.Height-frameHeaderSpace)
+
+		if size.Width < 40 || size.Height < 10 {
+			width = max(1, size.Width)
+			height = max(1, size.Height-1)
+		}
+
+		m.form.WithWidth(width).WithHeight(height)
+	}
+
 	if !isSelectNavKey(msg) {
 		newForm, cmd := m.form.Update(msg)
 
@@ -251,7 +256,21 @@ func (m navModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 type refreshMsg struct{}
 
 func (m navModel) View() string {
-	return m.header + "\n\n" + m.form.View()
+	if m.width < 40 || m.height < 10 {
+		return m.header + "\n" + m.form.View()
+	}
+
+	content := m.header + "\n" + m.form.View()
+	interior := lipgloss.NewStyle().Width(m.width - frameBorders).Height(m.height - frameBorders).
+		MaxWidth(m.width - frameBorders).MaxHeight(m.height - frameBorders).Render(content)
+	frame := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).Render(interior)
+	lines := strings.Split(frame, "\n")
+	border := lipgloss.RoundedBorder()
+
+	lines[0] = border.TopLeft + border.Top + " VERV " +
+		strings.Repeat(border.Top, m.width-frameTitleWidth) + border.TopRight
+
+	return strings.Join(lines, "\n")
 }
 
 // isSelectNavKey reports whether msg is one of the Select field's cursor-move
@@ -339,33 +358,23 @@ func firstSelectable(options []huh.Option[*cobra.Command]) *cobra.Command {
 	return nil
 }
 
-// renderHeader renders the ASCII "VERV" wordmark, followed by a
-// project-aware status line: `<emoji> <name> · v<version> · <path>` when
-// standing inside a verv project (detection is strict — only the .verv
-// marker counts), or just the plain working directory path otherwise.
+// renderHeader renders the project context and any available update on one line.
 func renderHeader(header Header) string {
-	lines := []string{wordmarkStyle.Render(wordmark)}
+	line := pathStyle.Render(header.Path)
+	if header.IsVervProject {
+		line = header.Emoji + " " + badgeStyle.Render(header.Name)
+		if header.Version != "" {
+			line += " · " + versionLabel(header.Version)
+		}
+
+		line += " · " + header.Path
+	}
 
 	if header.UpdateVersion != "" {
-		lines = append(lines, updateStyle.Render(updateNotice(header.UpdateVersion)))
+		line += " · " + updateStyle.Render(updateNotice(header.UpdateVersion))
 	}
 
-	if !header.IsVervProject {
-		lines = append(lines, pathStyle.Render(header.Path))
-
-		return strings.Join(lines, "\n")
-	}
-
-	line := header.Emoji + " " + badgeStyle.Render(header.Name)
-	if header.Version != "" {
-		line += " · " + versionLabel(header.Version)
-	}
-
-	line += " · " + header.Path
-
-	lines = append(lines, line)
-
-	return strings.Join(lines, "\n")
+	return line
 }
 
 // versionLabel renders a version string with a "v" prefix, tolerating

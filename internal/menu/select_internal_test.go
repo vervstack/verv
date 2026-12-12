@@ -6,12 +6,14 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/huh"
+	"github.com/charmbracelet/lipgloss"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/require"
 )
 
 const (
-	tidyName = "tidy"
+	tidyName        = "tidy"
+	deployVelezName = "deploy-velez"
 )
 
 func Test_OrderedGroups_Scenarios(t *testing.T) {
@@ -41,11 +43,11 @@ func Test_GroupedOptions_InsertsHeaderPerNonEmptySection(t *testing.T) {
 	t.Parallel()
 
 	tidyCmd := &cobra.Command{Use: tidyName}
-	deployCmd := &cobra.Command{Use: "deploy-velez"}
+	deployCmd := &cobra.Command{Use: deployVelezName}
 
 	entries := []Entry{
 		{Name: tidyName, Cmd: tidyCmd, Group: GroupProject},
-		{Name: "deploy-velez", Cmd: deployCmd, Group: GroupVelez},
+		{Name: deployVelezName, Cmd: deployCmd, Group: GroupVelez},
 	}
 
 	options := groupedOptions(entries, []string{GroupProject, GroupVelez}, Header{})
@@ -208,13 +210,13 @@ func Test_NavModel_UpdatesDescriptionOnEveryNavStep(t *testing.T) {
 	require.NotContains(t, navUpdated.View(), "description A")
 }
 
-func Test_RenderHeader_ShowsUpdateNoticeUnderLogo(t *testing.T) {
+func Test_RenderHeader_ShowsUpdateNotice(t *testing.T) {
 	t.Parallel()
 
 	got := renderHeader(Header{Path: "~/x", UpdateVersion: "v9.9.9"})
 
 	require.Contains(t, got, "Update available: v9.9.9")
-	require.Less(t, strings.Index(got, "╚═══╝"), strings.Index(got, "Update available"))
+	require.Contains(t, got, "~/x")
 }
 
 func Test_RenderHeader_OmitsUpdateNoticeWhenUpToDate(t *testing.T) {
@@ -244,8 +246,8 @@ func Test_GroupedOptions_PlacesSettingsLast(t *testing.T) {
 func Test_ValidateChoice_DockerRequiredWithoutDocker(t *testing.T) {
 	t.Parallel()
 
-	deployCmd := &cobra.Command{Use: "deploy-velez"}
-	entries := []Entry{{Name: "deploy-velez", Cmd: deployCmd, RequiresDocker: true}}
+	deployCmd := &cobra.Command{Use: deployVelezName}
+	entries := []Entry{{Name: deployVelezName, Cmd: deployCmd, RequiresDocker: true}}
 
 	err := validateChoice(entries, Header{IsDockerInstalled: false})(deployCmd)
 
@@ -255,8 +257,8 @@ func Test_ValidateChoice_DockerRequiredWithoutDocker(t *testing.T) {
 func Test_ValidateChoice_DockerRequiredWithDocker(t *testing.T) {
 	t.Parallel()
 
-	deployCmd := &cobra.Command{Use: "deploy-velez"}
-	entries := []Entry{{Name: "deploy-velez", Cmd: deployCmd, RequiresDocker: true}}
+	deployCmd := &cobra.Command{Use: deployVelezName}
+	entries := []Entry{{Name: deployVelezName, Cmd: deployCmd, RequiresDocker: true}}
 
 	err := validateChoice(entries, Header{IsDockerInstalled: true})(deployCmd)
 
@@ -266,8 +268,8 @@ func Test_ValidateChoice_DockerRequiredWithDocker(t *testing.T) {
 func Test_GroupedOptions_MarksDockerEntryWithoutDocker(t *testing.T) {
 	t.Parallel()
 
-	deployCmd := &cobra.Command{Use: "deploy-velez"}
-	entries := []Entry{{Name: "deploy-velez", Cmd: deployCmd, Group: GroupVelez, RequiresDocker: true}}
+	deployCmd := &cobra.Command{Use: deployVelezName}
+	entries := []Entry{{Name: deployVelezName, Cmd: deployCmd, Group: GroupVelez, RequiresDocker: true}}
 
 	options := groupedOptions(entries, []string{GroupVelez}, Header{})
 
@@ -313,4 +315,45 @@ func Test_GroupedOptions_SetupProgressSuffixOnlyForMarkedEntry(t *testing.T) {
 	options := groupedOptions(entries, []string{GroupProject}, Header{SetupDone: 1, SetupTotal: 7})
 
 	require.NotContains(t, options[1].Key, "setup steps complete")
+}
+
+func Test_NavModel_ResizeFrame(t *testing.T) {
+	t.Parallel()
+
+	command := &cobra.Command{Use: "example"}
+	chosen := command
+	option := huh.NewOption("example", command)
+	sel := huh.NewSelect[*cobra.Command]().Options(option).Value(&chosen)
+	form := huh.NewForm(huh.NewGroup(sel))
+	model := navModel{form: form, sel: sel, chosen: &chosen, header: "project"}
+
+	sizes := []tea.WindowSizeMsg{
+		{Width: 80, Height: 24}, {Width: 40, Height: 10},
+		{Width: 20, Height: 5}, {Width: 60, Height: 15},
+	}
+
+	for _, size := range sizes {
+		updated, _ := model.Update(size)
+
+		var ok bool
+
+		model, ok = updated.(navModel)
+		require.True(t, ok)
+
+		view := model.View()
+		if size.Width < 40 || size.Height < 10 {
+			require.NotContains(t, view, "╭─ VERV")
+
+			continue
+		}
+
+		lines := strings.Split(view, "\n")
+		require.Len(t, lines, size.Height)
+		require.True(t, strings.HasPrefix(lines[0], "╭─ VERV ─"))
+		require.Equal(t, 1, strings.Count(view, "VERV"))
+
+		for _, line := range lines {
+			require.Equal(t, size.Width, lipgloss.Width(line))
+		}
+	}
 }
