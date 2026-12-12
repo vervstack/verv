@@ -17,10 +17,15 @@ const (
 	disabledSuffix       = " (needs a verv project)"
 	dockerDisabledSuffix = " (needs docker engine)"
 	optionIndent         = "  "
-	frameBorders         = 2
-	frameHeaderSpace     = 3
-	frameTitleWidth      = 9
+	formSpacing          = 3
 	setupProgressFormat  = " [%d/%d setup steps complete]"
+
+	wordmark = `██╗   ██╗███████╗██████╗ ██╗   ██╗
+██║   ██║██╔════╝██╔══██╗██║   ██║
+██║   ██║█████╗  ██████╔╝██║   ██║
+╚██╗ ██╔╝██╔══╝  ██╔══██╗╚██╗ ██╔╝
+ ╚████╔╝ ███████╗██║  ██║ ╚████╔╝
+  ╚═══╝  ╚══════╝╚═╝  ╚═╝  ╚═══╝  `
 )
 
 var (
@@ -38,6 +43,7 @@ var (
 	}
 
 	headerStyle   = lipgloss.NewStyle().Bold(true)
+	wordmarkStyle = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("212"))
 	selectorStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("212")).SetString("◆─ ")
 	badgeStyle    = lipgloss.NewStyle().Bold(true)
 	pathStyle     = lipgloss.NewStyle().Faint(true)
@@ -80,7 +86,6 @@ func Select(entries []Entry, header Header) (*Entry, error) {
 		Title("What would you like to do?").
 		Options(options...).
 		Value(&chosen).
-		Description(descriptionFor()).
 		Validate(validateChoice(entries, header))
 
 	form := huh.NewForm(huh.NewGroup(sel)).
@@ -97,7 +102,6 @@ func Select(entries []Entry, header Header) (*Entry, error) {
 
 	model := navModel{
 		form:           form,
-		sel:            sel,
 		chosen:         &chosen,
 		descriptionFor: descriptionFor,
 		maxSkip:        len(options),
@@ -172,26 +176,13 @@ func asForm(model tea.Model, fallback *huh.Form) *huh.Form {
 	return f
 }
 
-// navModel wraps a *huh.Form to work around two gaps in huh's Select field:
-//
-//   - Cursor-move keys have no way to skip a non-selectable item, so a
-//     group-header option (nil command) would otherwise be landable. This
-//     repeats the same key internally until the cursor reaches a real entry.
-//   - DescriptionFunc re-evaluates only when a hash of its bindings changes,
-//     and that hash is computed by reflecting into the bound value — which
-//     fails (and is silently swallowed) for anything containing a func field,
-//     as every *cobra.Command does. The description would then never update
-//     past its first render. Description is instead pushed by hand here,
-//     after every keystroke, bypassing that mechanism entirely.
+// navModel skips non-selectable group headers when navigating the form.
 type navModel struct {
 	form           *huh.Form
-	sel            *huh.Select[*cobra.Command]
 	chosen         **cobra.Command
 	descriptionFor func() string
 	maxSkip        int
 	header         string
-	width          int
-	height         int
 }
 
 func (m navModel) Init() tea.Cmd {
@@ -200,16 +191,8 @@ func (m navModel) Init() tea.Cmd {
 
 func (m navModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if size, ok := msg.(tea.WindowSizeMsg); ok {
-		m.width = size.Width
-		m.height = size.Height
-
-		width := max(1, size.Width-frameBorders)
-		height := max(1, size.Height-frameHeaderSpace)
-
-		if size.Width < 40 || size.Height < 10 {
-			width = max(1, size.Width)
-			height = max(1, size.Height-1)
-		}
+		width := max(1, size.Width)
+		height := max(1, size.Height-lipgloss.Height(m.header)-formSpacing)
 
 		m.form.WithWidth(width).WithHeight(height)
 	}
@@ -235,42 +218,18 @@ func (m navModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	}
 
-	m.sel.Description(m.descriptionFor())
-
-	// Group caches its rendered viewport inside form.Update and View just
-	// replays that cache — so the push above lands after this frame's cache
-	// was already built and would only show up one keystroke late. Drive one
-	// more (unhandled, no-op) message through to force a rebuild against the
-	// description we just set.
-	newForm, _ := m.form.Update(refreshMsg{})
-
-	m.form = asForm(newForm, m.form)
-
 	return m, cmd
 }
 
-// refreshMsg is never matched by huh's Select/Group Update switches, so
-// routing it through the form is a no-op except for the unconditional
-// Group.buildView() call at the end of Group.Update — used to force a
-// viewport rebuild after mutating field state directly (see above).
-type refreshMsg struct{}
-
 func (m navModel) View() string {
-	if m.width < 40 || m.height < 10 {
-		return m.header + "\n" + m.form.View()
+	view := m.header + "\n\n" + m.form.View()
+	if m.descriptionFor != nil {
+		if description := m.descriptionFor(); description != "" {
+			view += "\n\n" + description
+		}
 	}
 
-	content := m.header + "\n" + m.form.View()
-	interior := lipgloss.NewStyle().Width(m.width - frameBorders).Height(m.height - frameBorders).
-		MaxWidth(m.width - frameBorders).MaxHeight(m.height - frameBorders).Render(content)
-	frame := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).Render(interior)
-	lines := strings.Split(frame, "\n")
-	border := lipgloss.RoundedBorder()
-
-	lines[0] = border.TopLeft + border.Top + " VERV " +
-		strings.Repeat(border.Top, m.width-frameTitleWidth) + border.TopRight
-
-	return strings.Join(lines, "\n")
+	return view
 }
 
 // isSelectNavKey reports whether msg is one of the Select field's cursor-move
@@ -360,7 +319,9 @@ func firstSelectable(options []huh.Option[*cobra.Command]) *cobra.Command {
 
 // renderHeader renders the project context and any available update on one line.
 func renderHeader(header Header) string {
+	logo := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).Render(wordmarkStyle.Render(wordmark))
 	line := pathStyle.Render(header.Path)
+
 	if header.IsVervProject {
 		line = header.Emoji + " " + badgeStyle.Render(header.Name)
 		if header.Version != "" {
@@ -374,7 +335,7 @@ func renderHeader(header Header) string {
 		line += " · " + updateStyle.Render(updateNotice(header.UpdateVersion))
 	}
 
-	return line
+	return logo + "\n" + line
 }
 
 // versionLabel renders a version string with a "v" prefix, tolerating

@@ -6,7 +6,6 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/huh"
-	"github.com/charmbracelet/lipgloss"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/require"
 )
@@ -154,7 +153,6 @@ func Test_NavModel_SkipsHeaderOnDown(t *testing.T) {
 
 	model := navModel{
 		form:           form,
-		sel:            sel,
 		chosen:         &chosen,
 		descriptionFor: func() string { return "" },
 		maxSkip:        3,
@@ -191,17 +189,11 @@ func Test_NavModel_UpdatesDescriptionOnEveryNavStep(t *testing.T) {
 
 	model := navModel{
 		form:           form,
-		sel:            sel,
 		chosen:         &chosen,
 		descriptionFor: func() string { return descByCmd[chosen] },
 		maxSkip:        2,
 	}
 
-	// Asserting on model.View() (what tea.Program actually renders), not
-	// sel.View() directly — Group.View() replays a viewport cached inside
-	// form.Update, so a description pushed after that call needs a rebuild
-	// to actually show up here. Asserting on sel.View() would pass even
-	// without that rebuild and miss the bug entirely.
 	updated, _ := model.Update(tea.KeyMsg{Type: tea.KeyDown})
 
 	navUpdated, ok := updated.(navModel)
@@ -317,7 +309,7 @@ func Test_GroupedOptions_SetupProgressSuffixOnlyForMarkedEntry(t *testing.T) {
 	require.NotContains(t, options[1].Key, "setup steps complete")
 }
 
-func Test_NavModel_ResizeFrame(t *testing.T) {
+func Test_NavModel_ViewShowsLogoAndDescriptionAfterOptions(t *testing.T) {
 	t.Parallel()
 
 	command := &cobra.Command{Use: "example"}
@@ -325,13 +317,10 @@ func Test_NavModel_ResizeFrame(t *testing.T) {
 	option := huh.NewOption("example", command)
 	sel := huh.NewSelect[*cobra.Command]().Options(option).Value(&chosen)
 	form := huh.NewForm(huh.NewGroup(sel))
-	model := navModel{form: form, sel: sel, chosen: &chosen, header: "project"}
+	model := navModel{form: form, chosen: &chosen, header: renderHeader(Header{Path: "project"}),
+		descriptionFor: func() string { return "example description" }}
 
-	sizes := []tea.WindowSizeMsg{
-		{Width: 80, Height: 24}, {Width: 40, Height: 10},
-		{Width: 20, Height: 5}, {Width: 60, Height: 15},
-	}
-
+	sizes := []tea.WindowSizeMsg{{Width: 80, Height: 24}, {Width: 20, Height: 5}, {Width: 60, Height: 15}}
 	for _, size := range sizes {
 		updated, _ := model.Update(size)
 
@@ -341,19 +330,15 @@ func Test_NavModel_ResizeFrame(t *testing.T) {
 		require.True(t, ok)
 
 		view := model.View()
-		if size.Width < 40 || size.Height < 10 {
-			require.NotContains(t, view, "╭─ VERV")
+		require.Contains(t, view, "╭")
+		require.Contains(t, view, "██╗")
+		require.NotContains(t, view, "╭─ VERV")
+		require.Contains(t, view, "example description")
 
-			continue
-		}
-
-		lines := strings.Split(view, "\n")
-		require.Len(t, lines, size.Height)
-		require.True(t, strings.HasPrefix(lines[0], "╭─ VERV ─"))
-		require.Equal(t, 1, strings.Count(view, "VERV"))
-
-		for _, line := range lines {
-			require.Equal(t, size.Width, lipgloss.Width(line))
+		if size.Height >= 15 {
+			optionIndex := strings.Index(view, "example")
+			require.NotEqual(t, -1, optionIndex)
+			require.Less(t, optionIndex, strings.Index(view, "example description"))
 		}
 	}
 }
