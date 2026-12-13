@@ -207,7 +207,15 @@ func (m navModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	if size, ok := msg.(tea.WindowSizeMsg); ok {
 		width := max(1, size.Width)
-		height := max(1, size.Height-lipgloss.Height(m.banner.View())-lipgloss.Height(m.header)-formSpacing)
+		headerHeight := lipgloss.Height(m.header)
+		m.banner.Fit(max(1, size.Height-minFormRows-headerHeight-formSpacing))
+
+		bannerHeight := 0
+		if view := m.banner.View(); view != "" {
+			bannerHeight = lipgloss.Height(view)
+		}
+
+		height := max(1, size.Height-bannerHeight-headerHeight-formSpacing)
 
 		m.form.WithWidth(width).WithHeight(height)
 	}

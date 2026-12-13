@@ -13,6 +13,7 @@ import (
 
 const (
 	bannerHeight  = 16
+	logoMinHeight = 10
 	frameInterval = 100 * time.Millisecond
 	narrowWidth   = 60
 	borderSize    = 2
@@ -28,6 +29,7 @@ type container struct {
 
 type Banner struct {
 	width                 int
+	maxHeight             int
 	objects               [objectCount]container
 	count, current        int
 	logo                  string
@@ -105,13 +107,21 @@ func (b *Banner) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return b, nil
 }
 
+func (b *Banner) Fit(height int) {
+	b.maxHeight = height
+}
+
 //nolint:mnd // Centering uses two frame edges.
 func (b *Banner) View() string {
 	if b.width <= 0 {
 		return ""
 	}
 
-	if b.width < narrowWidth {
+	if b.maxHeight != 0 && b.maxHeight < logoMinHeight {
+		return ""
+	}
+
+	if b.width < narrowWidth || (b.maxHeight != 0 && b.maxHeight < bannerHeight) {
 		return b.logo
 	}
 

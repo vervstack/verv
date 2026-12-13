@@ -6,6 +6,7 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/huh"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/stretchr/testify/require"
 )
@@ -18,6 +19,71 @@ func finishBanner(b *Banner) tea.Cmd {
 	}
 
 	return cmd
+}
+
+func TestBannerFit(t *testing.T) {
+	t.Parallel()
+
+	b := NewBanner(0, 0)
+	size := tea.WindowSizeMsg{Width: 80}
+	b.Update(size)
+
+	framed := b.View()
+
+	for _, budget := range []int{1, 9, 10, 15, 16, 30} {
+		b.Fit(budget)
+
+		view := b.View()
+		if budget < logoMinHeight {
+			require.Empty(t, view)
+		} else {
+			require.LessOrEqual(t, lipgloss.Height(view), budget)
+
+			if budget < bannerHeight {
+				require.Equal(t, b.logo, view)
+			} else {
+				require.Equal(t, framed, view)
+			}
+		}
+	}
+
+	b.Fit(0)
+	require.Equal(t, framed, b.View())
+
+	size.Width = 40
+	b.Update(size)
+	require.Equal(t, b.logo, b.View())
+	b.Fit(9)
+	require.Empty(t, b.View())
+}
+
+func TestModelsFitBannerOnResize(t *testing.T) {
+	t.Parallel()
+
+	for _, height := range []int{12, 20, 25, 30} {
+		size := tea.WindowSizeMsg{Width: 80, Height: height}
+		form := huh.NewForm(huh.NewGroup(huh.NewInput().Title("Name")))
+		model := formModel{form: form, banner: NewBanner(0, 0)}
+		model.Update(size)
+
+		bannerRows := 0
+		if view := model.banner.View(); view != "" {
+			bannerRows = lipgloss.Height(view) + 1
+		}
+
+		require.GreaterOrEqual(t, height-bannerRows, minFormRows)
+
+		navForm := huh.NewForm(huh.NewGroup(huh.NewInput().Title("Name")))
+		nav := navModel{form: navForm, banner: NewBanner(0, 0), header: "status"}
+		nav.Update(size)
+
+		bannerRows = 0
+		if view := nav.banner.View(); view != "" {
+			bannerRows = lipgloss.Height(view)
+		}
+
+		require.GreaterOrEqual(t, height-bannerRows-lipgloss.Height(nav.header)-formSpacing, minFormRows)
+	}
 }
 
 func TestBannerDeterministicAndStops(t *testing.T) {

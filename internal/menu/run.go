@@ -15,11 +15,22 @@ type formModel struct {
 	banner *Banner
 }
 
+const (
+	minFormRows = 8
+)
+
 func (m formModel) Init() tea.Cmd { return tea.Batch(m.form.Init(), m.banner.Init()) }
 func (m formModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	_, bannerCmd := m.banner.Update(msg)
 	if size, ok := msg.(tea.WindowSizeMsg); ok {
-		m.form.WithWidth(max(1, size.Width)).WithHeight(max(1, size.Height-lipgloss.Height(m.banner.View())-1))
+		m.banner.Fit(max(1, size.Height-minFormRows-1))
+
+		bannerHeight := 0
+		if view := m.banner.View(); view != "" {
+			bannerHeight = lipgloss.Height(view) + 1
+		}
+
+		m.form.WithWidth(max(1, size.Width)).WithHeight(max(1, size.Height-bannerHeight))
 	}
 
 	if _, ok := msg.(bannerTick); ok {

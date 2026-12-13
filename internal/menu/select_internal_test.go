@@ -320,7 +320,7 @@ func Test_NavModel_ViewShowsLogoAndDescriptionAfterOptions(t *testing.T) {
 	model := navModel{form: form, chosen: &chosen, header: renderHeader(Header{Path: "project"}),
 		descriptionFor: func() string { return "example description" }}
 
-	sizes := []tea.WindowSizeMsg{{Width: 80, Height: 24}, {Width: 20, Height: 5}, {Width: 60, Height: 15}}
+	sizes := []tea.WindowSizeMsg{{Width: 80, Height: 30}, {Width: 20, Height: 22}, {Width: 60, Height: 15}}
 	for _, size := range sizes {
 		updated, _ := model.Update(size)
 
@@ -330,11 +330,16 @@ func Test_NavModel_ViewShowsLogoAndDescriptionAfterOptions(t *testing.T) {
 		require.True(t, ok)
 
 		view := model.View()
-		if size.Width >= narrowWidth {
+		if size.Width >= narrowWidth && size.Height >= 28 {
 			require.Contains(t, view, "╭")
 		}
 
-		require.Contains(t, view, "██╗")
+		if size.Height >= 22 {
+			require.Contains(t, view, "██╗")
+		} else {
+			require.NotContains(t, view, "██╗")
+		}
+
 		require.NotContains(t, view, "╭─ VERV")
 		require.Contains(t, view, "example description")
 
