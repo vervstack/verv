@@ -3,6 +3,7 @@ package menu
 import (
 	"errors"
 	"os"
+	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/huh"
@@ -13,6 +14,7 @@ import (
 type formModel struct {
 	form   *huh.Form
 	banner *Banner
+	height int
 }
 
 const (
@@ -23,6 +25,7 @@ func (m formModel) Init() tea.Cmd { return tea.Batch(m.form.Init(), m.banner.Ini
 func (m formModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	_, bannerCmd := m.banner.Update(msg)
 	if size, ok := msg.(tea.WindowSizeMsg); ok {
+		m.height = size.Height
 		m.banner.Fit(max(1, size.Height-minFormRows-1))
 
 		bannerHeight := 0
@@ -44,11 +47,25 @@ func (m formModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, tea.Batch(bannerCmd, formCmd)
 }
 func (m formModel) View() string {
+	view := m.form.View()
 	if m.banner.View() == "" {
-		return m.form.View()
+		return limitViewHeight(view, m.height)
 	}
 
-	return m.banner.View() + "\n" + m.form.View()
+	return limitViewHeight(m.banner.View()+"\n"+view, m.height)
+}
+
+func limitViewHeight(view string, height int) string {
+	if height <= 0 {
+		return view
+	}
+
+	lines := strings.SplitN(view, "\n", height+1)
+	if len(lines) > height {
+		lines = lines[:height]
+	}
+
+	return strings.Join(lines, "\n")
 }
 
 // RunForm runs a form beneath the animated banner and quietly handles cancellation.

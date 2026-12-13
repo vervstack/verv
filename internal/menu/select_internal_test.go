@@ -6,6 +6,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/huh"
+	"github.com/charmbracelet/lipgloss"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/require"
 )
@@ -330,11 +331,13 @@ func Test_NavModel_ViewShowsLogoAndDescriptionAfterOptions(t *testing.T) {
 		require.True(t, ok)
 
 		view := model.View()
+		require.LessOrEqual(t, lipgloss.Height(view), size.Height)
+
 		if size.Width >= narrowWidth && size.Height >= 28 {
 			require.Contains(t, view, "╭")
 		}
 
-		if size.Height >= 22 {
+		if size.Height >= 24 {
 			require.Contains(t, view, "██╗")
 		} else {
 			require.NotContains(t, view, "██╗")
@@ -347,6 +350,37 @@ func Test_NavModel_ViewShowsLogoAndDescriptionAfterOptions(t *testing.T) {
 			optionIndex := strings.Index(view, "example")
 			require.NotEqual(t, -1, optionIndex)
 			require.Less(t, optionIndex, strings.Index(view, "example description"))
+		}
+	}
+}
+
+func Test_NavModel_ViewFitsTerminalAfterNavigation(t *testing.T) {
+	t.Parallel()
+
+	command := &cobra.Command{Use: "example"}
+	chosen := command
+	options := make([]huh.Option[*cobra.Command], 20)
+
+	for i := range options {
+		options[i] = huh.NewOption("example", command)
+	}
+
+	selectField := huh.NewSelect[*cobra.Command]().Options(options...).Value(&chosen)
+	form := huh.NewForm(huh.NewGroup(selectField))
+	model := navModel{form: form, chosen: &chosen, maxSkip: 1, header: "status",
+		descriptionFor: func() string { return strings.Repeat("description ", 20) + "\nsecond line" }}
+
+	for _, height := range []int{1, 5, 15, 22, 30} {
+		size := tea.WindowSizeMsg{Width: 40, Height: height}
+		updated, _ := model.Update(size)
+		model, ok := updated.(navModel)
+		require.True(t, ok)
+
+		for range 20 {
+			updated, _ = model.Update(tea.KeyMsg{Type: tea.KeyDown})
+			model, ok = updated.(navModel)
+			require.True(t, ok)
+			require.LessOrEqual(t, lipgloss.Height(model.View()), height)
 		}
 	}
 }

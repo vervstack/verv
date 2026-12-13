@@ -9,6 +9,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/huh"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/spf13/cobra"
 	"go.redsock.ru/rerrors"
 )
@@ -18,6 +19,7 @@ const (
 	dockerDisabledSuffix = " (needs docker engine)"
 	optionIndent         = "  "
 	formSpacing          = 3
+	descriptionRows      = 2
 	setupProgressFormat  = " [%d/%d setup steps complete]"
 
 	wordmark = `██╗   ██╗███████╗██████╗ ██╗   ██╗
@@ -185,6 +187,8 @@ type navModel struct {
 	maxSkip        int
 	header         string
 	banner         *Banner
+	height         int
+	width          int
 }
 
 func (m navModel) Init() tea.Cmd {
@@ -207,15 +211,25 @@ func (m navModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	if size, ok := msg.(tea.WindowSizeMsg); ok {
 		width := max(1, size.Width)
+
+		m.width = width
+		m.height = size.Height
+
+		reserve := 0
+
+		if m.descriptionFor != nil {
+			reserve = descriptionRows
+		}
+
 		headerHeight := lipgloss.Height(m.header)
-		m.banner.Fit(max(1, size.Height-minFormRows-headerHeight-formSpacing))
+		m.banner.Fit(max(1, size.Height-minFormRows-headerHeight-formSpacing-reserve))
 
 		bannerHeight := 0
 		if view := m.banner.View(); view != "" {
 			bannerHeight = lipgloss.Height(view)
 		}
 
-		height := max(1, size.Height-bannerHeight-headerHeight-formSpacing)
+		height := max(1, size.Height-bannerHeight-headerHeight-formSpacing-reserve)
 
 		m.form.WithWidth(width).WithHeight(height)
 	}
@@ -252,11 +266,16 @@ func (m navModel) View() string {
 
 	if m.descriptionFor != nil {
 		if description := m.descriptionFor(); description != "" {
+			description, _, _ = strings.Cut(description, "\n")
+			if m.width > 0 {
+				description = ansi.Truncate(description, m.width, "")
+			}
+
 			view += "\n\n" + description
 		}
 	}
 
-	return view
+	return limitViewHeight(view, m.height)
 }
 
 // isSelectNavKey reports whether msg is one of the Select field's cursor-move

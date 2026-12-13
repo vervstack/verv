@@ -21,6 +21,20 @@ func finishBanner(b *Banner) tea.Cmd {
 	return cmd
 }
 
+func TestFormModelViewFitsTerminal(t *testing.T) {
+	t.Parallel()
+
+	for _, height := range []int{1, 5, 12, 20, 30} {
+		form := huh.NewForm(huh.NewGroup(huh.NewInput().Title("Name")))
+		model := formModel{form: form, banner: NewBanner(0, 0)}
+		size := tea.WindowSizeMsg{Width: 40, Height: height}
+		updated, _ := model.Update(size)
+		model, ok := updated.(formModel)
+		require.True(t, ok)
+		require.LessOrEqual(t, lipgloss.Height(model.View()), height)
+	}
+}
+
 func TestBannerFit(t *testing.T) {
 	t.Parallel()
 
