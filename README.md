@@ -19,6 +19,15 @@ go install go.vervstack.ru/verv@latest
 ```
 
 
+### Russia / blocked proxies
+
+If Go module downloads are blocked, set `GOPROXY=https://goproxy.io` or set
+`VERV_GOPROXY` to a proxy for Verv's `go mod tidy`. If neither is set, Verv retries a failed
+`go mod tidy` once with `https://goproxy.io`.
+
+For Docker installation on Ubuntu, set `VERV_DOCKER_REPO_URL` to a mirror's repository base URL.
+Verv downloads its GPG key from `<base>/gpg` and uses the base URL in the apt source.
+
 ### Features: 
   - create and manage a Golang projects
 

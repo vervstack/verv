@@ -34,10 +34,28 @@ func Test_ParseOsRelease_Scenarios(t *testing.T) {
 }
 
 func Test_DockerRepoLine_FormatsAptSource(t *testing.T) {
-	t.Parallel()
+	t.Setenv("VERV_DOCKER_REPO_URL", "")
 
 	got := dockerRepoLine("amd64", "noble")
 
 	want := "deb [arch=amd64 signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/ubuntu noble stable\n"
 	require.Equal(t, want, got)
+}
+
+func Test_DockerRepoURLs_Override(t *testing.T) {
+	t.Setenv("VERV_DOCKER_REPO_URL", "https://mirror.example/docker///")
+
+	gpgUrl, repoUrl := dockerRepoURLs()
+	require.Equal(t, "https://mirror.example/docker/gpg", gpgUrl)
+	require.Equal(t, "https://mirror.example/docker", repoUrl)
+	require.Equal(t, "deb [arch=amd64 signed-by=/etc/apt/keyrings/docker.gpg] "+
+		"https://mirror.example/docker noble stable\n", dockerRepoLine("amd64", "noble"))
+}
+
+func Test_DockerRepoURLs_Default(t *testing.T) {
+	t.Setenv("VERV_DOCKER_REPO_URL", "")
+
+	gpgUrl, repoUrl := dockerRepoURLs()
+	require.Equal(t, dockerGpgUrl, gpgUrl)
+	require.Equal(t, dockerRepoUrl, repoUrl)
 }

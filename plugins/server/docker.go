@@ -71,7 +71,9 @@ func addDockerRepository(ctx context.Context) error {
 		return rerrors.Wrap(err, "error creating keyrings directory")
 	}
 
-	key, err := fetchText(ctx, dockerGpgUrl)
+	gpgUrl, _ := dockerRepoURLs()
+
+	key, err := fetchText(ctx, gpgUrl)
 	if err != nil {
 		return rerrors.Wrap(err, "error fetching docker gpg key")
 	}
@@ -120,7 +122,20 @@ func addDockerRepository(ctx context.Context) error {
 }
 
 func dockerRepoLine(arch, codename string) string {
-	return "deb [arch=" + arch + " signed-by=" + dockerKeyPath + "] " + dockerRepoUrl + " " + codename + " stable\n"
+	_, repoUrl := dockerRepoURLs()
+
+	return "deb [arch=" + arch + " signed-by=" + dockerKeyPath + "] " + repoUrl + " " + codename + " stable\n"
+}
+
+func dockerRepoURLs() (string, string) {
+	repoUrl := os.Getenv("VERV_DOCKER_REPO_URL")
+	if repoUrl == "" {
+		return dockerGpgUrl, dockerRepoUrl
+	}
+
+	repoUrl = strings.TrimRight(repoUrl, "/")
+
+	return repoUrl + "/gpg", repoUrl
 }
 
 func parseOsRelease(content string) (id, versionCodename string) {

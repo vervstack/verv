@@ -79,13 +79,25 @@ func (a GoFmt) NameInAction() string {
 type RunGoTidyAction struct{}
 
 func (a RunGoTidyAction) Do(p project.IProject) error {
-	_, err := cmd.Execute(cmd.Request{
+	goproxy := os.Getenv("GOPROXY")
+	vervGoproxy := os.Getenv("VERV_GOPROXY")
+	request := cmd.Request{
 		Tool:    goBin,
 		Args:    []string{"mod", "tidy"},
 		WorkDir: p.GetProjectPath(),
-	})
+		Env:     tidyInitialEnv(vervGoproxy),
+	}
+
+	_, err := cmd.Execute(request)
 	if err != nil {
-		return rerrors.Wrap(err, "error executing go mod tidy")
+		request.Env = tidyFallbackEnv(goproxy, vervGoproxy)
+		if len(request.Env) > 0 {
+			_, err = cmd.Execute(request)
+		}
+
+		if err != nil {
+			return rerrors.Wrap(err, "error executing go mod tidy")
+		}
 	}
 
 	err = GoFmt{}.Do(p)
@@ -95,6 +107,22 @@ func (a RunGoTidyAction) Do(p project.IProject) error {
 
 	return nil
 }
+func tidyInitialEnv(vervGoproxy string) []string {
+	if vervGoproxy == "" {
+		return nil
+	}
+
+	return []string{"GOPROXY=" + vervGoproxy}
+}
+
+func tidyFallbackEnv(goproxy, vervGoproxy string) []string {
+	if goproxy != "" || vervGoproxy != "" {
+		return nil
+	}
+
+	return []string{"GOPROXY=https://goproxy.io"}
+}
+
 func (a RunGoTidyAction) NameInAction() string {
 	return "Cleaning up the project"
 }
