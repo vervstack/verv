@@ -112,6 +112,12 @@ func buildSteps(opts Options) []step {
 			run:       installDocker,
 		},
 		{
+			label:     "Configuring Docker registry mirror",
+			check:     isDockerMirrorSetUp,
+			doneLabel: "Docker registry mirror already configured or not needed",
+			run:       ConfigureDockerMirror,
+		},
+		{
 			label:     "Adding " + userName + " to docker and sudo groups",
 			check:     isUserInDockerAndSudoGroups,
 			doneLabel: userName + " already in docker and sudo groups",

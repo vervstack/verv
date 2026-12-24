@@ -17,8 +17,9 @@ import (
 )
 
 const (
-	UserFlag      = "user"
-	SshKeyUrlFlag = "ssh-key-url"
+	UserFlag         = "user"
+	SshKeyUrlFlag    = "ssh-key-url"
+	DockerMirrorFlag = "docker-mirror"
 
 	SysboxVersionFlag = "sysbox-version"
 	SkipSysboxFlag    = "skip-sysbox"
@@ -29,6 +30,7 @@ const (
 	sysboxVersionEnv = "SYSBOX_VERSION"
 	skipSysboxEnv    = "SKIP_SYSBOX"
 	assumeYesEnv     = "SETUP_ASSUME_YES"
+	dockerMirrorEnv  = "DOCKER_MIRROR"
 
 	defaultUserName  = "deployer"
 	defaultSshKeyUrl = "https://github.com/alexskilled.keys"
@@ -67,6 +69,7 @@ func NewCommand(basicProc processor.Processor, deployCmd *cobra.Command) *cobra.
 		SilenceUsage:  true,
 	}
 
+	c.Flags().String(DockerMirrorFlag, "", "Docker registry mirror URL or none (env DOCKER_MIRROR)")
 	c.Flags().String(UserFlag, defaultUserName, "name of the user to create (env USER_NAME)")
 	c.Flags().String(SshKeyUrlFlag, defaultSshKeyUrl, "url of the public ssh keys to authorize (env SSH_KEY_URL)")
 	c.Flags().String(SysboxVersionFlag, "", "sysbox version to install, empty for the latest (env SYSBOX_VERSION)")
@@ -191,6 +194,15 @@ func (p *serverSetup) resolveOptions(cmd *cobra.Command) (opts server.Options, a
 	opts, aborted, err = p.resolveSysbox(opts)
 	if err != nil {
 		return server.Options{}, false, rerrors.Wrap(err, "error resolving sysbox options")
+	}
+
+	if aborted {
+		return opts, true, nil
+	}
+
+	opts, aborted, err = p.resolveDockerMirror(cmd, opts)
+	if err != nil {
+		return server.Options{}, false, rerrors.Wrap(err, "error resolving docker mirror")
 	}
 
 	return opts, aborted, nil

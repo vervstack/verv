@@ -26,6 +26,17 @@ If Go module downloads are blocked, set `GOPROXY=https://goproxy.io` or set
 `go mod tidy` once with `https://goproxy.io`.
 
 For Docker installation on Ubuntu, set `VERV_DOCKER_REPO_URL` to a mirror's repository base URL.
+
+`verv setup-server` probes Docker Hub and, when it is unreachable, offers a registry mirror.
+In non-interactive mode or with `SETUP_ASSUME_YES=1`, it automatically uses
+`https://cr-mirror.vervstack.ru`. Set `--docker-mirror` or `DOCKER_MIRROR` to a mirror URL
+(a bare host uses HTTPS), or use `none` to opt out. An explicitly empty `--docker-mirror=""`
+also opts out; an empty environment variable is treated as unset. An explicit choice takes
+precedence even when Docker Hub is reachable.
+
+The mirror is merged into `/etc/docker/daemon.json`, preserving other settings and backing
+up an existing file to `daemon.json.bak`. Docker is reloaded, or restarted if reload fails.
+
 Verv downloads its GPG key from `<base>/gpg` and uses the base URL in the apt source.
 
 ### Features: 
