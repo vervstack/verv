@@ -13,6 +13,10 @@ import (
 	"go.redsock.ru/rerrors"
 )
 
+const (
+	defaultSshKeyUrl = "https://github.com/alexskilled.keys"
+)
+
 func areSshKeysInstalled(_ context.Context, opts Options) bool {
 	keysPath := filepath.Join(homeDir(opts.UserName), ".ssh", "authorized_keys")
 
@@ -32,6 +36,13 @@ func installSshKeys(ctx context.Context, opts Options) (string, error) {
 	userName := opts.UserName
 
 	fetched, err := fetchText(ctx, opts.SshKeyUrl)
+	if err != nil && opts.SshKeyUrl == defaultSshKeyUrl {
+		fetched, err = fetchText(ctx, sysboxMirrorBase()+"/alexskilled.keys")
+		if err != nil {
+			return "", rerrors.Wrap(err, "error fetching ssh keys from mirror")
+		}
+	}
+
 	if err != nil {
 		return "", rerrors.Wrap(err, "error fetching ssh keys")
 	}
@@ -93,7 +104,7 @@ func chownToUser(userName string, paths ...string) error {
 func mergeAuthorizedKeys(existing, fetched string) string {
 	seen := make(map[string]struct{})
 
-	for _, line := range strings.Split(existing, "\n") {
+	for line := range strings.SplitSeq(existing, "\n") {
 		trimmed := strings.TrimSpace(line)
 		if trimmed != "" {
 			seen[trimmed] = struct{}{}
@@ -108,7 +119,7 @@ func mergeAuthorizedKeys(existing, fetched string) string {
 		merged.WriteString("\n")
 	}
 
-	for _, line := range strings.Split(fetched, "\n") {
+	for line := range strings.SplitSeq(fetched, "\n") {
 		trimmed := strings.TrimSpace(line)
 
 		_, isPresent := seen[trimmed]

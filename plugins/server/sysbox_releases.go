@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"regexp"
 	"sort"
 	"strconv"
@@ -58,10 +59,37 @@ func FetchSysboxVersions(ctx context.Context) ([]string, error) {
 }
 
 func fetchSysboxReleases(ctx context.Context) ([]sysboxRelease, error) {
+	releases, err := fetchSysboxReleasesFrom(ctx, sysboxReleasesUrl)
+	if err == nil && len(releases) > 0 {
+		return releases, nil
+	}
+
+	releases, err = fetchSysboxReleasesFrom(ctx, sysboxMirrorBase()+"/sysbox/releases.json")
+	if err != nil {
+		return nil, rerrors.Wrap(err, "error fetching sysbox mirror releases")
+	}
+
+	if len(releases) == 0 {
+		return nil, rerrors.Wrap(errSysboxNoReleases, "error fetching sysbox mirror releases")
+	}
+
+	return releases, nil
+}
+
+func sysboxMirrorBase() string {
+	base := os.Getenv("VERV_MIRROR_URL")
+	if base == "" {
+		base = "https://vervstack.ru/mirror"
+	}
+
+	return strings.TrimRight(base, "/")
+}
+
+func fetchSysboxReleasesFrom(ctx context.Context, url string) ([]sysboxRelease, error) {
 	ctx, cancel := context.WithTimeout(ctx, fetchTimeout)
 	defer cancel()
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, sysboxReleasesUrl, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, rerrors.Wrap(err, "error building request")
 	}
