@@ -11,7 +11,9 @@ Detects your OS/arch (Linux/macOS, amd64/arm64) and installs the matching binary
 ```shell
 curl -fsSL https://vervstack.ru/install.sh | sh
 ```
-The installer tries GitHub first and automatically falls back to this S3 mirror if GitHub is unreachable. Set `VERV_VERSION=vX.Y.Z` to pin a specific version.
+The installer tries GitHub first and automatically falls back to this S3 mirror if GitHub is unreachable. The S3 mirror stores the latest version only (`VERV_VERSION` pinning needs GitHub).
+
+Full step-by-step Russian runbook (install without GitHub, CR mirror, Velez deploy, DMS domain and DNS-01 TLS): [docs/rf-runbook.md](docs/rf-runbook.md), also served without GitHub at `https://vervstack.ru/mirror/rf-runbook.md`.
 
 Or, with a Go toolchain:
 ```shell
