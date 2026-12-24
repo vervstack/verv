@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"os"
 	"strings"
 	"testing"
 
@@ -105,4 +106,37 @@ func Test_SysboxMirror_HappyPathAndEmptyMirror(t *testing.T) {
 	transport.responses[sysboxReleasesUrl] = mirrorResponse{status: http.StatusBadGateway}
 	_, err = fetchSysboxReleases(context.Background())
 	require.ErrorIs(t, err, errSysboxNoReleases)
+}
+
+func Test_downloadSysboxDebWithFallback(t *testing.T) {
+	origClient := http.DefaultClient
+	t.Cleanup(func() { http.DefaultClient = origClient })
+	t.Setenv("VERV_MIRROR_URL", "https://mirror.example.test/mirror")
+
+	githubURL := "https://github.com/nestybox/sysbox/releases/download/v0.7.2/sysbox-ce_0.7.2.linux_amd64.deb"
+	mirrorURL := "https://mirror.example.test/mirror/sysbox/v0.7.2/sysbox-ce_0.7.2.linux_amd64.deb"
+
+	mt := &mirrorTransport{responses: map[string]mirrorResponse{
+		githubURL: {status: http.StatusOK, body: "deb-content"},
+	}}
+	http.DefaultClient = &http.Client{Transport: mt}
+
+	p, err := downloadSysboxDebWithFallback(context.Background(), githubURL, "0.7.2")
+	require.NoError(t, err)
+	require.Len(t, mt.urls, 1)
+
+	mt = &mirrorTransport{responses: map[string]mirrorResponse{
+		githubURL: {status: http.StatusForbidden},
+		mirrorURL: {status: http.StatusOK, body: "mirror-deb-content"},
+	}}
+	http.DefaultClient = &http.Client{Transport: mt}
+
+	p, err = downloadSysboxDebWithFallback(context.Background(), githubURL, "0.7.2")
+	require.NoError(t, err)
+	require.Equal(t, []string{githubURL, mirrorURL}, mt.urls)
+
+	data, readErr := os.ReadFile(p)
+	require.NoError(t, readErr)
+	require.Equal(t, "mirror-deb-content", string(data))
+	_ = os.Remove(p)
 }

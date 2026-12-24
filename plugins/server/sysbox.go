@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -122,7 +123,7 @@ func installSysboxUbuntu(ctx context.Context, opts Options) (string, error) {
 		return "", rerrors.Wrap(err, "error finding sysbox package")
 	}
 
-	debPath, err := downloadSysboxDeb(ctx, debUrl)
+	debPath, err := downloadSysboxDebWithFallback(ctx, debUrl, release.Version)
 	if err != nil {
 		return "", rerrors.Wrap(err, "error downloading sysbox package")
 	}
@@ -224,6 +225,21 @@ func checkSysboxDocker() error {
 	}
 
 	return nil
+}
+
+func downloadSysboxDebWithFallback(ctx context.Context, debURL, version string) (string, error) {
+	debPath, err := downloadSysboxDeb(ctx, debURL)
+	if err == nil {
+		return debPath, nil
+	}
+
+	mirrorURL := sysboxMirrorBase() + "/sysbox/v" + version + "/" + path.Base(debURL)
+	mirrorPath, mirrorErr := downloadSysboxDeb(ctx, mirrorURL)
+	if mirrorErr != nil {
+		return "", rerrors.Wrap(mirrorErr, "error downloading sysbox package from mirror after github failure")
+	}
+
+	return mirrorPath, nil
 }
 
 func downloadSysboxDeb(ctx context.Context, url string) (string, error) {
