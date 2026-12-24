@@ -109,6 +109,12 @@ func (p *serverSetup) run(cmd *cobra.Command, _ []string) error {
 		return rerrors.Wrap(err, "error setting up server")
 	}
 
+	if !isStdinTerminal() {
+		p.io.Println("Server setup complete. Run `verv deploy-velez --version <tag>` to deploy Velez.")
+
+		return nil
+	}
+
 	isConfirmed, aborted, err := confirmDeploy()
 	if err != nil {
 		return rerrors.Wrap(err, "error confirming velez deploy")
