@@ -2,6 +2,13 @@
 set -e
 
 REPO="vervstack/verv"
+VERV_VERSION="${VERV_VERSION:-}"
+VERV_GITHUB_BASE="${VERV_GITHUB_BASE:-https://github.com/${REPO}}"
+MIRROR_ENDPOINT="${VERV_MIRROR_ENDPOINT:-http://151.243.171.161:30994}"
+MIRROR_BUCKET="${VERV_MIRROR_BUCKET:-verv-releases}"
+MIRROR_REGION="${VERV_MIRROR_REGION:-germ}"
+MIRROR_AK="${VERV_MIRROR_AK:-GK6b623f8ecc73911af2a08083}"
+MIRROR_SK="${VERV_MIRROR_SK:-82dd13cf9b9138f3de49be4ed000a42630b9adaa79ec2d2bb67768720d7a7e67}"
 if [ "$(id -u)" -eq 0 ]; then
     IS_ROOT=1
     INSTALL_DIR="/usr/local/bin"
@@ -40,27 +47,41 @@ case "$uname_arch" in
 esac
 
 ASSET="verv_${OS}_${ARCH}"
-URL="https://github.com/${REPO}/releases/latest/download/${ASSET}"
-TMP_FILE=$(mktemp)
-
-echo "Downloading ${URL}"
-
-if command -v wget >/dev/null 2>&1; then
-    if ! wget -q -O "$TMP_FILE" "$URL"; then
-        echo "Error: failed to download ${URL}" >&2
-        rm -f "$TMP_FILE"
-        exit 1
-    fi
-elif command -v curl >/dev/null 2>&1; then
-    if ! curl -fsSL -o "$TMP_FILE" "$URL"; then
-        echo "Error: failed to download ${URL}" >&2
-        rm -f "$TMP_FILE"
-        exit 1
-    fi
+if [ -n "$VERV_VERSION" ]; then
+    GH_URL="${VERV_GITHUB_BASE}/releases/download/${VERV_VERSION}/${ASSET}"
+    S3_KEY="releases/${VERV_VERSION}/${ASSET}"
 else
-    echo "Error: neither wget nor curl is available" >&2
-    rm -f "$TMP_FILE"
-    exit 1
+    GH_URL="${VERV_GITHUB_BASE}/releases/latest/download/${ASSET}"
+    S3_KEY="releases/latest/download/${ASSET}"
+fi
+
+TMP_FILE=$(mktemp)
+trap 'rm -f "$TMP_FILE"' EXIT
+
+echo "Downloading ${GH_URL}"
+
+gh_ok=0
+if command -v curl >/dev/null 2>&1; then
+    if curl -fsSL --connect-timeout 5 --max-time 120 -o "$TMP_FILE" "$GH_URL"; then
+        gh_ok=1
+    fi
+elif command -v wget >/dev/null 2>&1; then
+    if wget -q -T 15 -t 1 -O "$TMP_FILE" "$GH_URL"; then
+        gh_ok=1
+    fi
+fi
+
+if [ "$gh_ok" -eq 0 ] || [ ! -s "$TMP_FILE" ]; then
+    echo "GitHub unavailable, falling back to S3 mirror (${MIRROR_ENDPOINT}/${MIRROR_BUCKET}/${S3_KEY})..." >&2
+    if ! command -v curl >/dev/null 2>&1; then
+        echo "Error: curl (>= 7.75 with --aws-sigv4) is required for the S3 mirror fallback" >&2
+        exit 1
+    fi
+    MIRROR_URL="${MIRROR_ENDPOINT}/${MIRROR_BUCKET}/${S3_KEY}"
+    if ! curl -fsSL --aws-sigv4 "aws:amz:${MIRROR_REGION}:s3" --user "${MIRROR_AK}:${MIRROR_SK}" --connect-timeout 5 --max-time 120 -o "$TMP_FILE" "$MIRROR_URL" || [ ! -s "$TMP_FILE" ]; then
+        echo "Error: failed to download from S3 mirror (${MIRROR_URL})" >&2
+        exit 1
+    fi
 fi
 
 chmod 755 "$TMP_FILE"

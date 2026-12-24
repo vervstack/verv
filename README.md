@@ -7,6 +7,12 @@ wget -qO- https://github.com/vervstack/verv/releases/latest/download/install.sh 
 ```
 Detects your OS/arch (Linux/macOS, amd64/arm64) and installs the matching binary to `~/.local/bin/verv` (no sudo needed). Run as root, it installs to `/usr/local/bin/verv` instead; `verv setup-server` then restricts it to the `verv` group.
 
+#### Install from Russia / when GitHub is unreachable
+```shell
+curl -fsSL --aws-sigv4 "aws:amz:germ:s3" --user "GK6b623f8ecc73911af2a08083:82dd13cf9b9138f3de49be4ed000a42630b9adaa79ec2d2bb67768720d7a7e67" "http://151.243.171.161:30994/verv-releases/install.sh" | sh
+```
+The installer tries GitHub first and automatically falls back to this S3 mirror if GitHub is unreachable. Set `VERV_VERSION=vX.Y.Z` to pin a specific version.
+
 Or, with a Go toolchain:
 ```shell
 go install go.vervstack.ru/verv@latest
