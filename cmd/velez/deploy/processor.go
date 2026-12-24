@@ -66,6 +66,7 @@ func NewCommand(basicProc processor.Processor) *cobra.Command {
 		"path on this machine to store Velez's keys (default /opt/velez, symlinked from ~/velez)",
 	)
 	c.Flags().Bool(DebugFlag, false, "allow running outside Linux, for local dev/testing")
+	c.Flags().Bool(velez.MountDaemonJSONFlag, false, "bind host /etc/docker/daemon.json into the Velez container")
 
 	return c
 }
@@ -117,7 +118,12 @@ func (p *velezDeploy) run(cmd *cobra.Command, _ []string) error {
 		return rerrors.Wrap(err, "error preparing key dir")
 	}
 
-	err = velez.Deploy(p.io, version, port, keyPath)
+	mountDaemonJSON, err := cmd.Flags().GetBool(velez.MountDaemonJSONFlag)
+	if err != nil {
+		return rerrors.Wrap(err, "error reading mount-daemon-json flag")
+	}
+
+	err = velez.Deploy(p.io, version, port, keyPath, mountDaemonJSON)
 	if err != nil {
 		return rerrors.Wrap(err, "error deploying velez")
 	}

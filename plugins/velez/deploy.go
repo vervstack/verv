@@ -21,6 +21,10 @@ const (
 	runMount        = "/run:/run"
 	keysMountTarget = "/tmp/velez"
 
+	MountDaemonJSONFlag = "mount-daemon-json"
+	daemonJSONTarget    = "/etc/docker/daemon.json"
+	daemonJSONMount     = "/etc/docker/daemon.json:/etc/docker/daemon.json"
+
 	// pullTimeout overrides cmd.Execute's 5s default, which is sized for
 	// quick admin commands (docker ps/stop/rm) — a multi-layer image pull
 	// over the network routinely runs longer and was getting SIGKILLed
@@ -32,10 +36,18 @@ const (
 // existing "velez" container, then starts the new one — the Go port of
 // Velez's prod_init.sh.pattern deploy script, with two extra bind mounts
 // (/dev/disk, /run) that its hardware-discovery library needs.
-func Deploy(printer io.IO, version string, port int, keyPath string) error {
+func Deploy(printer io.IO, version string, port int, keyPath string, mountDaemonJSON bool) error {
 	image := imageRepo + ":" + version
 
-	err := pullImage(printer, image)
+	existing, found, err := FindExisting()
+	if err != nil {
+		return rerrors.Wrap(err, "error checking existing container mounts")
+	}
+	if found && existing.MountDaemonJSON {
+		mountDaemonJSON = true
+	}
+
+	err = pullImage(printer, image)
 	if err != nil {
 		return rerrors.Wrap(err, "error pulling image")
 	}
@@ -45,7 +57,7 @@ func Deploy(printer io.IO, version string, port int, keyPath string) error {
 		return rerrors.Wrap(err, "error stopping existing container")
 	}
 
-	err = runContainer(printer, image, port, keyPath)
+	err = runContainer(printer, image, port, keyPath, mountDaemonJSON)
 	if err != nil {
 		return rerrors.Wrap(err, "error running container")
 	}
@@ -123,25 +135,11 @@ func stopExistingContainer(printer io.IO) error {
 	return nil
 }
 
-func runContainer(printer io.IO, image string, port int, keyPath string) error {
+func runContainer(printer io.IO, image string, port int, keyPath string, mountDaemonJSON bool) error {
 	spinner := io.NewSpinner(printer)
 	spinner.Start("Starting " + containerName)
 
-	portMapping := strconv.Itoa(port) + ":" + containerPort
-	keyPathMount := keyPath + ":" + keysMountTarget
-
-	args := []string{
-		"run",
-		"-p", portMapping,
-		"-d",
-		"--name", containerName,
-		"--restart=always",
-		"-v", dockerSockMount,
-		"-v", diskMount,
-		"-v", runMount,
-		"-v", keyPathMount,
-		image,
-	}
+	args := containerRunArgs(image, port, keyPath, mountDaemonJSON)
 
 	_, err := cmd.Execute(cmd.Request{
 		Tool: "docker",
@@ -156,4 +154,27 @@ func runContainer(printer io.IO, image string, port int, keyPath string) error {
 	spinner.Stop(true, fmt.Sprintf("Started %s on port %d", containerName, port))
 
 	return nil
+}
+
+func containerRunArgs(image string, port int, keyPath string, mountDaemonJSON bool) []string {
+	portMapping := strconv.Itoa(port) + ":" + containerPort
+	keyPathMount := keyPath + ":" + keysMountTarget
+
+	args := []string{
+		"run",
+		"-p", portMapping,
+		"-d",
+		"--name", containerName,
+		"--restart=always",
+		"-v", dockerSockMount,
+		"-v", diskMount,
+		"-v", runMount,
+		"-v", keyPathMount,
+	}
+
+	if mountDaemonJSON {
+		args = append(args, "-v", daemonJSONMount)
+	}
+
+	return append(args, image)
 }

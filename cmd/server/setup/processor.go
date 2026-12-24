@@ -13,6 +13,7 @@ import (
 	"go.vervstack.ru/verv/internal/menu"
 	"go.vervstack.ru/verv/internal/processor"
 	"go.vervstack.ru/verv/plugins/server"
+	"go.vervstack.ru/verv/plugins/velez"
 )
 
 const (
@@ -70,6 +71,7 @@ func NewCommand(basicProc processor.Processor, deployCmd *cobra.Command) *cobra.
 	c.Flags().String(SshKeyUrlFlag, defaultSshKeyUrl, "url of the public ssh keys to authorize (env SSH_KEY_URL)")
 	c.Flags().String(SysboxVersionFlag, "", "sysbox version to install, empty for the latest (env SYSBOX_VERSION)")
 	c.Flags().Bool(SkipSysboxFlag, false, "do not install sysbox (env SKIP_SYSBOX)")
+	c.Flags().Bool(velez.MountDaemonJSONFlag, false, "mount host /etc/docker/daemon.json into Velez without prompting")
 
 	return c
 }
@@ -111,6 +113,26 @@ func (p *serverSetup) run(cmd *cobra.Command, _ []string) error {
 
 	if aborted || !isConfirmed {
 		return nil
+	}
+
+	mountDaemonJSON, err := cmd.Flags().GetBool(velez.MountDaemonJSONFlag)
+	if err != nil {
+		return rerrors.Wrap(err, "error reading mount-daemon-json flag")
+	}
+
+	if !mountDaemonJSON && isStdinTerminal() {
+		mountDaemonJSON, aborted, err = confirmDaemonJSONMount()
+		if err != nil {
+			return rerrors.Wrap(err, "error prompting for daemon.json mount")
+		}
+		if aborted {
+			return nil
+		}
+	}
+
+	err = p.deployCmd.Flags().Set(velez.MountDaemonJSONFlag, strconv.FormatBool(mountDaemonJSON))
+	if err != nil {
+		return rerrors.Wrap(err, "error passing daemon.json mount flag to deploy-velez")
 	}
 
 	p.deployCmd.SetContext(cmd.Context())

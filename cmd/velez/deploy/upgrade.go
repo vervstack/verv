@@ -81,7 +81,7 @@ func (p *velezUpgrade) run(cmd *cobra.Command, _ []string) error {
 		return nil
 	}
 
-	err = velez.Deploy(p.io, version, existing.Port, existing.KeyPath)
+	err = velez.Deploy(p.io, version, existing.Port, existing.KeyPath, existing.MountDaemonJSON)
 	if err != nil {
 		return rerrors.Wrap(err, "error upgrading velez")
 	}

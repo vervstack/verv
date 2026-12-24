@@ -182,3 +182,26 @@ func confirmDockerRestart(containers int) (isConfirmed bool, aborted bool, err e
 
 	return isConfirmed, false, nil
 }
+
+// confirmDaemonJSONMount asks whether to bind host /etc/docker/daemon.json into
+// the Velez container, defaulting to no.
+func confirmDaemonJSONMount() (isConfirmed bool, aborted bool, err error) {
+	confirm := huh.NewConfirm().
+		Title("Mount Docker daemon.json into the Velez container?").
+		Affirmative("Yes").
+		Negative("No").
+		Value(&isConfirmed)
+
+	form := huh.NewForm(huh.NewGroup(confirm)).WithShowHelp(false)
+
+	err = menu.RunForm(form, 0, 0)
+	if form.State == huh.StateAborted {
+		return false, true, nil
+	}
+
+	if err != nil {
+		return false, false, rerrors.Wrap(err, "error running daemon.json mount confirmation")
+	}
+
+	return isConfirmed, false, nil
+}

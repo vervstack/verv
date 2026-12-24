@@ -13,9 +13,10 @@ import (
 // Existing describes the settings of an already created "velez" container
 // that an upgrade must carry over to the replacement container.
 type Existing struct {
-	Version string
-	Port    int
-	KeyPath string
+	Version         string
+	Port            int
+	KeyPath         string
+	MountDaemonJSON bool
 }
 
 type inspectedContainer struct {
@@ -97,10 +98,14 @@ func toExisting(c inspectedContainer) (Existing, error) {
 	}
 
 	keyPath := ""
+	mountDaemonJSON := false
 
 	for _, m := range c.Mounts {
 		if m.Destination == keysMountTarget {
 			keyPath = m.Source
+		}
+		if m.Destination == daemonJSONTarget {
+			mountDaemonJSON = true
 		}
 	}
 
@@ -115,5 +120,7 @@ func toExisting(c inspectedContainer) (Existing, error) {
 		version = c.Config.Image[tagIdx+1:]
 	}
 
-	return Existing{Version: version, Port: port, KeyPath: keyPath}, nil
+	return Existing{
+		Version: version, Port: port, KeyPath: keyPath, MountDaemonJSON: mountDaemonJSON,
+	}, nil
 }
