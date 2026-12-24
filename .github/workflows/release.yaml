@@ -86,16 +86,13 @@ jobs:
         shell: sh
         run: |
           FILE="dist/verv_${{ matrix.goos }}_${{ matrix.goarch }}"
-          TAG="${{ needs.tag-release.outputs.tag }}"
           BASE="${{ vars.GARAGE_S3_ENDPOINT }}/${{ vars.GARAGE_S3_BUCKET }}"
-          for KEY in "releases/${TAG}/verv_${{ matrix.goos }}_${{ matrix.goarch }}" "releases/latest/download/verv_${{ matrix.goos }}_${{ matrix.goarch }}"; do
-            curl -fsSL --connect-timeout 10 --max-time 300 \
-              --aws-sigv4 "aws:amz:${{ vars.GARAGE_S3_REGION }}:s3" \
-              --user "${{ secrets.GARAGE_S3_ACCESS_KEY_ID }}:${{ secrets.GARAGE_S3_SECRET_ACCESS_KEY }}" \
-              -X PUT --data-binary @"$FILE" \
-              -H "Content-Type: application/octet-stream" \
-              "${BASE}/${KEY}"
-          done
+          curl -fsSL --connect-timeout 10 --max-time 300 \
+            --aws-sigv4 "aws:amz:${{ vars.GARAGE_S3_REGION }}:s3" \
+            --user "${{ secrets.GARAGE_S3_ACCESS_KEY_ID }}:${{ secrets.GARAGE_S3_SECRET_ACCESS_KEY }}" \
+            -X PUT --data-binary @"$FILE" \
+            -H "Content-Type: application/octet-stream" \
+            "${BASE}/releases/latest/download/verv_${{ matrix.goos }}_${{ matrix.goarch }}"
 
   publish-install-script:
     needs: [tag-release]
