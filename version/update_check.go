@@ -1,77 +1,99 @@
 package version
 
 import (
+	"context"
 	"encoding/json"
+	"io"
 	"net/http"
+	"os"
+	"strings"
+	"time"
 
 	v "github.com/hashicorp/go-version"
-	"github.com/rs/zerolog/log"
 
 	"go.vervstack.ru/verv/internal/utils/global_context"
 )
 
 const (
 	githubLatestReleaseUrl = "https://api.github.com/repos/vervstack/verv/releases/latest"
+	defaultMirrorUrl       = "https://vervstack.ru/mirror"
+	updateCheckTimeout     = 5 * time.Second
+	maxTagSize             = 4096
 )
 
+func mirrorBaseURL() string {
+	base := os.Getenv("VERV_MIRROR_URL")
+	if base == "" {
+		base = defaultMirrorUrl
+	}
+
+	return strings.TrimRight(base, "/")
+}
+
 func CanUpdate() (string, bool) {
-	ctx := global_context.Background()
+	client := &http.Client{Timeout: updateCheckTimeout}
+	tag := latestTag(global_context.Background(), client)
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, githubLatestReleaseUrl, nil)
-	if err != nil {
-		log.Err(err).
-			Msg("error building request to check if update is available")
+	return compareTag(tag, GetVersion())
+}
 
-		return "", false
+func latestTag(ctx context.Context, client *http.Client) string {
+	tag := fetchTag(ctx, client, githubLatestReleaseUrl, true)
+	if tag == "" {
+		tag = fetchTag(ctx, client, mirrorBaseURL()+"/tag.txt", false)
 	}
 
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		log.Err(err).
-			Msg("error checking if update is available")
+	return tag
+}
 
-		return "", false
+func fetchTag(ctx context.Context, client *http.Client, url string, github bool) string {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return ""
 	}
 
-	defer func() {
-		err = resp.Body.Close()
-		if err != nil {
-			log.Error().
-				Err(err).
-				Msg("failed to close response body after getting latest release")
-		}
-	}()
+	resp, err := client.Do(req)
+	if err != nil {
+		return ""
+	}
+
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
-		return "", false
+		return ""
 	}
 
-	var m map[string]any
+	if github {
+		var release struct {
+			TagName string `json:"tag_name"`
+		}
 
-	err = json.NewDecoder(resp.Body).Decode(&m)
+		err = json.NewDecoder(resp.Body).Decode(&release)
+		if err != nil {
+			return ""
+		}
+
+		return strings.TrimSpace(release.TagName)
+	}
+
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxTagSize))
+	if err != nil {
+		return ""
+	}
+
+	return strings.TrimSpace(string(body))
+}
+
+func compareTag(tag, local string) (string, bool) {
+	originVersion, err := v.NewVersion(tag)
 	if err != nil {
 		return "", false
 	}
 
-	tag := m["tag_name"]
-	if tag == "" {
-		return "", false
-	}
-
-	tagStr, _ := tag.(string)
-	if tagStr == "" {
-		return "", false
-	}
-
-	originVersion, err := v.NewVersion(tagStr)
+	localVersion, err := v.NewVersion(local)
 	if err != nil {
 		return "", false
 	}
 
-	localVersion, err := v.NewVersion(GetVersion())
-	if err != nil {
-		return "", false
-	}
-
-	return tagStr, originVersion.GreaterThan(localVersion)
+	return tag, originVersion.GreaterThan(localVersion)
 }

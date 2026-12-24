@@ -46,3 +46,11 @@ func Test_AssetUrl_BuildsReleaseDownloadPath(t *testing.T) {
 
 	require.Equal(t, "https://github.com/vervstack/verv/releases/download/v0.0.52/verv_linux_amd64", got)
 }
+
+func Test_MirrorAssetUrl_DefaultAndOverride(t *testing.T) {
+	t.Setenv("VERV_MIRROR_URL", "")
+	require.Equal(t, "https://vervstack.ru/mirror/latest/verv_linux_amd64", mirrorAssetUrl("verv_linux_amd64"))
+
+	t.Setenv("VERV_MIRROR_URL", "https://example.com/mirror///")
+	require.Equal(t, "https://example.com/mirror/latest/verv_linux_amd64", mirrorAssetUrl("verv_linux_amd64"))
+}

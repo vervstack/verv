@@ -85,9 +85,12 @@ func (u *upgrader) run(cmd *cobra.Command, _ []string) error {
 
 	err = install(cmd.Context(), assetUrl(u.latestTag, asset), dest)
 	if err != nil {
-		spinner.Stop(false, "Downloading "+asset+" — failed")
+		err = install(cmd.Context(), mirrorAssetUrl(asset), dest)
+		if err != nil {
+			spinner.Stop(false, "Downloading "+asset+" — failed")
 
-		return rerrors.Wrap(err, "error installing release")
+			return rerrors.Wrap(err, "error installing release from mirror after GitHub failed")
+		}
 	}
 
 	spinner.Stop(true, "Upgraded to "+u.latestTag)

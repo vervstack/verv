@@ -1,6 +1,9 @@
 package upgrade
 
 import (
+	"os"
+	"strings"
+
 	"go.redsock.ru/rerrors"
 )
 
@@ -32,4 +35,13 @@ func assetName(goos, goarch string) (string, error) {
 
 func assetUrl(tag, asset string) string {
 	return releaseDownloadUrl + tag + "/" + asset
+}
+
+func mirrorAssetUrl(asset string) string {
+	base := os.Getenv("VERV_MIRROR_URL")
+	if base == "" {
+		base = "https://vervstack.ru/mirror"
+	}
+
+	return strings.TrimRight(base, "/") + "/latest/" + asset
 }
