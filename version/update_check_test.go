@@ -6,8 +6,10 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
+	"go.redsock.ru/rerrors"
 )
 
 const (
@@ -20,6 +22,42 @@ type tagTransport struct {
 	githubBody   string
 	mirrorBody   string
 	urls         []string
+}
+
+type timeoutTagTransport struct {
+	calls        int
+	secondCtxErr error
+}
+
+func (t *timeoutTagTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	t.calls++
+	if t.calls == 1 {
+		<-req.Context().Done()
+
+		return nil, rerrors.Wrap(req.Context().Err())
+	}
+
+	t.secondCtxErr = req.Context().Err()
+
+	response := &http.Response{
+		StatusCode: http.StatusOK,
+		Body:       io.NopCloser(strings.NewReader("v0.0.71\n")),
+		Header:     make(http.Header),
+	}
+
+	return response, nil
+}
+
+func Test_LatestTag_TimeoutFallback(t *testing.T) {
+	t.Parallel()
+
+	transport := &timeoutTagTransport{}
+	client := &http.Client{Transport: transport, Timeout: 50 * time.Millisecond}
+	tag := latestTag(context.Background(), client)
+
+	require.Equal(t, "v0.0.71", tag)
+	require.NoError(t, transport.secondCtxErr)
+	require.Equal(t, 2, transport.calls)
 }
 
 func (t *tagTransport) RoundTrip(req *http.Request) (*http.Response, error) {

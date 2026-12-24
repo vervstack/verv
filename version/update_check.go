@@ -10,8 +10,6 @@ import (
 	"time"
 
 	v "github.com/hashicorp/go-version"
-
-	"go.vervstack.ru/verv/internal/utils/global_context"
 )
 
 const (
@@ -32,7 +30,7 @@ func mirrorBaseURL() string {
 
 func CanUpdate() (string, bool) {
 	client := &http.Client{Timeout: updateCheckTimeout}
-	tag := latestTag(global_context.Background(), client)
+	tag := latestTag(context.Background(), client)
 
 	return compareTag(tag, GetVersion())
 }
@@ -47,7 +45,10 @@ func latestTag(ctx context.Context, client *http.Client) string {
 }
 
 func fetchTag(ctx context.Context, client *http.Client, url string, github bool) string {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	reqCtx, cancel := context.WithTimeout(ctx, updateCheckTimeout)
+	defer cancel()
+
+	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, url, nil)
 	if err != nil {
 		return ""
 	}
